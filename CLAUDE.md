@@ -34,12 +34,21 @@ Ništa se ne dodaje dok Vatra nije odigrao prototip i rekao da je zabavno. Agent
 - `test/` - invarijante u Nodeu, bez ovisnosti.
 - `DECISIONS.md` - svako odstupanje od dogovora i svaka dizajnerska odluka, jedan redak plus razlog.
 
-Vanilla JS, klasične skripte s globalima, bez build sustava i ovisnosti. Igra je na engleskom: sučelje, nazivi građevina i ciljeva, kod i komentari. Dokumentacija repoa (`CLAUDE.md`, `DECISIONS.md`) je na hrvatskom.
+Vanilla JS, klasične skripte s globalima, bez build sustava. Igra nema ovisnosti; ESLint i Prettier su samo razvojni alati. Igra je na engleskom: sučelje, nazivi građevina i ciljeva, kod i komentari. Dokumentacija repoa (`CLAUDE.md`, `DECISIONS.md`) je na hrvatskom.
 
 ## Pokretanje
 
 - Igra: `preview_start` s imenom `nestworks` (lokalni server na portu 8797). Radi i otvaranjem `index.html` izravno.
 - Testovi: `npm test` u ovom folderu.
+- Lint i format: `npx eslint "**/*.{js,mjs}"` i `npx prettier --write "**/*.{js,mjs,json,css,html,md}"`. Hook `.claude/scripts/format-on-save.sh` ih pokreće nakon svake izmjene, ali samo za fileove ovog repoa.
+
+## Versioning
+
+Intent-based model - puna pravila: `~/.claude/knowledge/versioning-intent.md`. Hook: `.claude/hooks/check-version-bump.sh`.
+
+- Version file: `package.json`
+- Source koji aktivira guard: `app.js`, `game.js`, `goals.js`, `index.html`, `style.css`
+- Source nije u podfolderu nego u korijenu repoa, pa guard gleda točna imena fileova. Novi source file treba dodati u regex u hooku.
 
 Prije nego se išta proglasi gotovim: testovi prolaze, igra je odigrana kroz browser, konzola je bez grešaka.
 
