@@ -15,7 +15,14 @@
   var COLORS = [null, "#1f5ed9", "#fed454", "#e52300", "#25984d", "#94cdff"];
   var COLOR_NAMES = [null, "Blue", "Yellow", "Red", "Green", "Sky"];
   var HALF_NAMES = { L: "Left", R: "Right", T: "Top", B: "Bottom" };
-  var TYPE_NAMES = { source: "Source", cut: "Cut", stack: "Stack", goal: "Goal", in: "Input", out: "Output" };
+  var TYPE_NAMES = {
+    source: "Source",
+    cut: "Cut",
+    stack: "Stack",
+    goal: "Goal",
+    in: "Input",
+    out: "Output",
+  };
   var TYPE_FILL = {
     source: "#3a4252",
     cut: "#44495c",
@@ -136,9 +143,15 @@
     try {
       localStorage.setItem(
         SAVE_KEY,
-        JSON.stringify({ world: S.world, goals: S.goals, tickMs: S.tickMs, cam: S.stack[0].cam, seenHelp: true })
+        JSON.stringify({
+          world: S.world,
+          goals: S.goals,
+          tickMs: S.tickMs,
+          cam: S.stack[0].cam,
+          seenHelp: true,
+        })
       );
-    } catch (e) {
+    } catch {
       /* a full or blocked store must never stop the game */
     }
   }
@@ -149,7 +162,7 @@
       if (!raw) return null;
       var data = JSON.parse(raw);
       return data && data.world && data.world.root ? data : null;
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -362,7 +375,8 @@
             hx2 = prevX + (hx2 - prevX) * t;
             hy2 = prevY + (hy2 - prevY) * t;
           }
-          if (hx2 < left.x - 1 || hx2 > right.x + 1 || hy2 < left.y - 1 || hy2 > right.y + 1) continue;
+          if (hx2 < left.x - 1 || hx2 > right.x + 1 || hy2 < left.y - 1 || hy2 > right.y + 1)
+            continue;
           drawBlock(ctx, id, px(hx2), py(hy2), P * 0.72);
         }
       });
@@ -392,7 +406,10 @@
       var port = S.drag.port;
       var pr = G.machineRect(world, port.m);
       var ax = port.kind === "out" ? pr.x + pr.w : pr.x;
-      var ay = pr.y + (port.kind === "out" ? G.outputRow(world, port.m) : G.inputRow(world, port.m, port.port)) + 0.5;
+      var ay =
+        pr.y +
+        (port.kind === "out" ? G.outputRow(world, port.m) : G.inputRow(world, port.m, port.port)) +
+        0.5;
       ctx.strokeStyle = "#f0d68a";
       ctx.lineWidth = Math.max(2, P * 0.14);
       ctx.setLineDash([P * 0.3, P * 0.25]);
@@ -484,7 +501,11 @@
       if (m.type === "module") {
         ctx.fillStyle = "rgba(255,255,255,0.75)";
         ctx.textBaseline = "bottom";
-        ctx.fillText(String(G.boardCount(S.world, S.world.defs[m.defId].board)), x + w - P * 0.12, y + h - P * 0.04);
+        ctx.fillText(
+          String(G.boardCount(S.world, S.world.defs[m.defId].board)),
+          x + w - P * 0.12,
+          y + h - P * 0.04
+        );
       }
       if (m.type === "goal" && nextGoal()) {
         ctx.fillStyle = "rgba(255,255,255,0.85)";
@@ -539,7 +560,11 @@
   // ---------- Tools ----------
 
   function toolInputs(tool) {
-    return tool.type === "module" ? S.world.defs[tool.defId].inputPads.length : tool.type === "stack" ? 2 : 1;
+    return tool.type === "module"
+      ? S.world.defs[tool.defId].inputPads.length
+      : tool.type === "stack"
+        ? 2
+        : 1;
   }
 
   function toolRect() {
@@ -554,7 +579,11 @@
 
   function setTool(tool) {
     var same =
-      S.tool && tool && S.tool.type === tool.type && S.tool.color === tool.color && S.tool.defId === tool.defId;
+      S.tool &&
+      tool &&
+      S.tool.type === tool.type &&
+      S.tool.color === tool.color &&
+      S.tool.defId === tool.defId;
     S.tool = same ? null : tool;
     renderPalette();
   }
@@ -622,7 +651,12 @@
     var inputs = G.inputsFor(S.world, board(), m.id, S.evals);
     S.selection.clear();
     S.tool = null;
-    S.stack.push({ defId: m.defId, ctx: inputs, cam: fitCamera(S.world.defs[m.defId].board), sim: G.createSim() });
+    S.stack.push({
+      defId: m.defId,
+      ctx: inputs,
+      cam: fitCamera(S.world.defs[m.defId].board),
+      sim: G.createSim(),
+    });
     structureChanged();
   }
 
@@ -647,7 +681,11 @@
       maxY = Math.max(maxY, r.y + r.h);
     });
     if (!b.machines.length) return { x: 0, y: 0, z: 1 };
-    var z = Math.min(1, (W - 500) / (TILE * (maxX - minX + 4)), (H - 200) / (TILE * (maxY - minY + 4)));
+    var z = Math.min(
+      1,
+      (W - 500) / (TILE * (maxX - minX + 4)),
+      (H - 200) / (TILE * (maxY - minY + 4))
+    );
     return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, z: Math.max(MIN_ZOOM, z) };
   }
 
@@ -657,7 +695,10 @@
 
   function linkOnPort(port) {
     var ix = G.indexBoard(board());
-    return (port.kind === "out" ? ix.out.get(port.m.id) : ix.into.get(port.m.id + ":" + port.port)) || null;
+    return (
+      (port.kind === "out" ? ix.out.get(port.m.id) : ix.into.get(port.m.id + ":" + port.port)) ||
+      null
+    );
   }
 
   // Dragging from a dot pulls its belt off: it stays hidden while the pointer is away from the dot,
@@ -680,7 +721,8 @@
       }
       return;
     }
-    var target = here && here.kind !== d.port.kind ? here : body ? targetOnBody(d.port, body) : null;
+    var target =
+      here && here.kind !== d.port.kind ? here : body ? targetOnBody(d.port, body) : null;
     if (target && target.m.id !== d.port.m.id) linkFrom(d.port, target);
   }
 
@@ -711,7 +753,8 @@
 
   // Dropping on a building's body picks the nearest free input, so aiming at the dot is not required.
   function targetOnBody(port, m) {
-    if (port.kind === "in") return G.hasOutput(m) && m.id !== port.m.id ? { m: m, kind: "out" } : null;
+    if (port.kind === "in")
+      return G.hasOutput(m) && m.id !== port.m.id ? { m: m, kind: "out" } : null;
     var n = G.inputCount(S.world, m);
     if (!n || m.id === port.m.id) return null;
     var ix = G.indexBoard(board());
@@ -743,7 +786,7 @@
     var s = G.overlaySlots(inputs[0], inputs[1]);
     edit(function () {
       G.configure(m, {
-        pos: { x: (m.pos.x % s.nx + dx + s.nx) % s.nx, y: (m.pos.y % s.ny + dy + s.ny) % s.ny },
+        pos: { x: ((m.pos.x % s.nx) + dx + s.nx) % s.nx, y: ((m.pos.y % s.ny) + dy + s.ny) % s.ny },
       });
     });
     return true;
@@ -771,7 +814,15 @@
   canvas.addEventListener("mousedown", function (e) {
     updateMouse(e);
     if (e.button === 1 || e.button === 2) {
-      S.drag = { kind: "pan", button: e.button, sx: e.clientX, sy: e.clientY, ox: e.clientX, oy: e.clientY, moved: false };
+      S.drag = {
+        kind: "pan",
+        button: e.button,
+        sx: e.clientX,
+        sy: e.clientY,
+        ox: e.clientX,
+        oy: e.clientY,
+        moved: false,
+      };
       return;
     }
     if (e.button !== 0) return;
@@ -1102,16 +1153,26 @@
       var cls = "goal" + (done ? " done" : g === next ? " next" : " later");
       var row = el("div", { class: cls }, [
         blockCanvas(g.block, 48),
-        el("div", {}, [el("div", { class: "name", text: g.name }), el("div", { class: "meta", text: meta })]),
+        el("div", {}, [
+          el("div", { class: "name", text: g.name }),
+          el("div", { class: "meta", text: meta }),
+        ]),
       ]);
       box.appendChild(row);
       if (g === next) {
         nextRow = row;
         box.appendChild(el("div", { class: "hint", text: g.hint }));
-        if (goalIsWaiting()) box.appendChild(el("div", { class: "hint waiting", text: WAITING_TEXT }));
+        if (goalIsWaiting())
+          box.appendChild(el("div", { class: "hint waiting", text: WAITING_TEXT }));
       }
     });
-    if (!next) box.appendChild(el("div", { class: "hint", text: "All goals are done. The Goal now takes whatever arrives, and the board is yours." }));
+    if (!next)
+      box.appendChild(
+        el("div", {
+          class: "hint",
+          text: "All goals are done. The Goal now takes whatever arrives, and the board is yours.",
+        })
+      );
     box.scrollTop = top;
     // The list is longer than the screen, so the current goal scrolls into view when it changes.
     if (nextRow && S.shownGoal !== next) nextRow.scrollIntoView({ block: "nearest" });
@@ -1304,12 +1365,22 @@
       });
       box.appendChild(halves);
       if (inputs[0] && product === inputs[0]) {
-        box.appendChild(el("p", { class: "muted", text: "This block is too thin to halve this way, so it passes through." }));
+        box.appendChild(
+          el("p", {
+            class: "muted",
+            text: "This block is too thin to halve this way, so it passes through.",
+          })
+        );
       }
     }
 
     if (m.type === "stack" && !(inputs[0] && inputs[1])) {
-      box.appendChild(el("p", { class: "muted", text: "Connect both inputs, then choose the spot here. The upper input goes on top." }));
+      box.appendChild(
+        el("p", {
+          class: "muted",
+          text: "Connect both inputs, then choose the spot here. The upper input goes on top.",
+        })
+      );
     }
 
     if (m.type === "module") {
@@ -1327,7 +1398,10 @@
       box.appendChild(
         el("p", {
           class: "muted",
-          text: machineWord(G.boardCount(S.world, def.board)) + ", " + (copies === 1 ? "1 copy" : copies + " copies"),
+          text:
+            machineWord(G.boardCount(S.world, def.board)) +
+            ", " +
+            (copies === 1 ? "1 copy" : copies + " copies"),
         })
       );
       box.appendChild(
@@ -1348,7 +1422,9 @@
       var wants = next
         ? "Takes only this block, " + next.need + " times, then asks for the next one."
         : "All goals are done, so it takes whatever arrives.";
-      box.appendChild(el("p", { class: "muted", text: wants + " Chain: " + machineWord(count) + "." }));
+      box.appendChild(
+        el("p", { class: "muted", text: wants + " Chain: " + machineWord(count) + "." })
+      );
       if (goalIsWaiting()) box.appendChild(el("p", { class: "muted", text: WAITING_TEXT }));
     }
 
@@ -1364,7 +1440,9 @@
     }
 
     if (m.type === "out") {
-      box.appendChild(el("p", { class: "muted", text: "What the module gives out. It cannot be deleted." }));
+      box.appendChild(
+        el("p", { class: "muted", text: "What the module gives out. It cannot be deleted." })
+      );
     }
 
     if (m.type === "source" || m.type === "cut" || m.type === "stack" || m.type === "module") {

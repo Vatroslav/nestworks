@@ -1,58 +1,109 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>Nestworks</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css">
-</head>
-<body>
-  <canvas id="board"></canvas>
+  <head>
+    <meta charset="utf-8" />
+    <title>Nestworks</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <canvas id="board"></canvas>
 
-  <div id="topbar">
-    <div id="crumbs"></div>
-    <div id="controls">
-      <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
-      <button id="btn-redo" title="Redo (Ctrl+Y)">Redo</button>
-      <label class="speed">Speed <input id="speed" type="range" min="40" max="400" step="20"></label>
-      <button id="btn-help">Help</button>
-      <button id="btn-reset">Start over</button>
+    <div id="topbar">
+      <div id="crumbs"></div>
+      <div id="controls">
+        <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
+        <button id="btn-redo" title="Redo (Ctrl+Y)">Redo</button>
+        <label class="speed"
+          >Speed <input id="speed" type="range" min="40" max="400" step="20"
+        /></label>
+        <button id="btn-help">Help</button>
+        <button id="btn-reset">Start over</button>
+      </div>
     </div>
-  </div>
 
-  <aside id="goals"></aside>
-  <aside id="inspector" hidden></aside>
-  <div id="palette"></div>
-  <div id="toast" hidden></div>
+    <aside id="goals"></aside>
+    <aside id="inspector" hidden></aside>
+    <div id="palette"></div>
+    <div id="toast" hidden></div>
 
-  <div id="help" hidden>
-    <div class="help-card">
-      <h2>Nestworks</h2>
-      <p>The Goal asks for one block at a time, and each new one builds on what you already have, so keep everything on the board. Nothing costs anything and nothing can go wrong. Every building makes one full belt, so everything always fits together.</p>
-      <table>
-        <tr><th>Left click</th><td>Place a building, select one</td></tr>
-        <tr><th>Drag a dot to a dot</th><td>Lay a belt from an output (right) to an input (left); it replaces the old one</td></tr>
-        <tr><th>Drag a dot to empty board</th><td>Remove its belt</td></tr>
-        <tr><th>Drag a building</th><td>Move it; belts follow</td></tr>
-        <tr><th>Drag empty board</th><td>Select several buildings</td></tr>
-        <tr><th>Right click</th><td>Delete a building or a belt, or drop the current tool</td></tr>
-        <tr><th>Right drag, WASD</th><td>Move around</td></tr>
-        <tr><th>Mouse wheel</th><td>Zoom</td></tr>
-        <tr><th>M</th><td>Compress the selection into a module</td></tr>
-        <tr><th>Double click a module</th><td>Go inside. Esc comes back out</td></tr>
-        <tr><th>Ctrl+C, Ctrl+V</th><td>Copy and paste; a paste always fits</td></tr>
-        <tr><th>R</th><td>Change which half a Cut keeps</td></tr>
-        <tr><th>Arrow keys</th><td>Move the top block of the selected Stack</td></tr>
-        <tr><th>1-5, Q, E</th><td>Sources, Cut, Stack</td></tr>
-        <tr><th>Ctrl+Z, Ctrl+Y</th><td>Undo, redo</td></tr>
-      </table>
-      <button id="btn-help-close">Start building</button>
+    <div id="help" hidden>
+      <div class="help-card">
+        <h2>Nestworks</h2>
+        <p>
+          The Goal asks for one block at a time, and each new one builds on what you already have,
+          so keep everything on the board. Nothing costs anything and nothing can go wrong. Every
+          building makes one full belt, so everything always fits together.
+        </p>
+        <table>
+          <tr>
+            <th>Left click</th>
+            <td>Place a building, select one</td>
+          </tr>
+          <tr>
+            <th>Drag a dot to a dot</th>
+            <td>Lay a belt from an output (right) to an input (left); it replaces the old one</td>
+          </tr>
+          <tr>
+            <th>Drag a dot to empty board</th>
+            <td>Remove its belt</td>
+          </tr>
+          <tr>
+            <th>Drag a building</th>
+            <td>Move it; belts follow</td>
+          </tr>
+          <tr>
+            <th>Drag empty board</th>
+            <td>Select several buildings</td>
+          </tr>
+          <tr>
+            <th>Right click</th>
+            <td>Delete a building or a belt, or drop the current tool</td>
+          </tr>
+          <tr>
+            <th>Right drag, WASD</th>
+            <td>Move around</td>
+          </tr>
+          <tr>
+            <th>Mouse wheel</th>
+            <td>Zoom</td>
+          </tr>
+          <tr>
+            <th>M</th>
+            <td>Compress the selection into a module</td>
+          </tr>
+          <tr>
+            <th>Double click a module</th>
+            <td>Go inside. Esc comes back out</td>
+          </tr>
+          <tr>
+            <th>Ctrl+C, Ctrl+V</th>
+            <td>Copy and paste; a paste always fits</td>
+          </tr>
+          <tr>
+            <th>R</th>
+            <td>Change which half a Cut keeps</td>
+          </tr>
+          <tr>
+            <th>Arrow keys</th>
+            <td>Move the top block of the selected Stack</td>
+          </tr>
+          <tr>
+            <th>1-5, Q, E</th>
+            <td>Sources, Cut, Stack</td>
+          </tr>
+          <tr>
+            <th>Ctrl+Z, Ctrl+Y</th>
+            <td>Undo, redo</td>
+          </tr>
+        </table>
+        <button id="btn-help-close">Start building</button>
+      </div>
     </div>
-  </div>
 
-  <script src="game.js"></script>
-  <script src="goals.js"></script>
-  <script src="app.js"></script>
-</body>
+    <script src="game.js"></script>
+    <script src="goals.js"></script>
+    <script src="app.js"></script>
+  </body>
 </html>

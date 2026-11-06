@@ -244,7 +244,8 @@
     var to = ix.byId.get(toId);
     if (!from || !to) return { error: "That building does not exist." };
     if (!hasOutput(from)) return { error: "That building has no output." };
-    if (port < 0 || port >= inputCount(world, to)) return { error: "That building has no such input." };
+    if (port < 0 || port >= inputCount(world, to))
+      return { error: "That building has no such input." };
     var cursor = toId;
     while (cursor !== undefined) {
       if (cursor === fromId) return { error: "A belt cannot loop back." };
@@ -349,7 +350,8 @@
   function machineWeight(world, m) {
     if (m.type === "source" || m.type === "cut" || m.type === "stack") return 1;
     if (m.type === "module") {
-      if (!countMemo.has(m.defId)) countMemo.set(m.defId, boardCount(world, world.defs[m.defId].board));
+      if (!countMemo.has(m.defId))
+        countMemo.set(m.defId, boardCount(world, world.defs[m.defId].board));
       return countMemo.get(m.defId);
     }
     return 0;
@@ -419,7 +421,10 @@
       return !l || !set.has(l.to);
     });
     if (roots.length > 1) {
-      return { ok: false, reason: "The selection has " + roots.length + " ends, and a module has one output." };
+      return {
+        ok: false,
+        reason: "The selection has " + roots.length + " ends, and a module has one output.",
+      };
     }
     return { ok: true, ids: kept, root: roots[0] };
   }
@@ -460,7 +465,13 @@
     var rootX = root.x;
     var rootY = root.y;
     var number = world.nextModule++;
-    var def = { id: "m" + number, name: "Module " + number, board: newBoard(), inputPads: [], outPad: 0 };
+    var def = {
+      id: "m" + number,
+      name: "Module " + number,
+      board: newBoard(),
+      inputPads: [],
+      outPad: 0,
+    };
 
     // Chain members move into the definition and keep their ids.
     def.board.links = board.links.filter(function (l) {
@@ -496,9 +507,11 @@
     inst.y += findFreeOffset(world, board, [{ x: inst.x, y: inst.y, w: size.w, h: size.h }]);
     board.machines.push(inst);
     inputs.forEach(function (inp, i) {
-      if (inp.ext) board.links.push({ id: world.nextId++, from: inp.ext.from, to: inst.id, port: i });
+      if (inp.ext)
+        board.links.push({ id: world.nextId++, from: inp.ext.from, to: inst.id, port: i });
     });
-    if (outLink) board.links.push({ id: world.nextId++, from: inst.id, to: outLink.to, port: outLink.port });
+    if (outLink)
+      board.links.push({ id: world.nextId++, from: inst.id, to: outLink.to, port: outLink.port });
     invalidate();
     return { machine: inst, def: def };
   }
@@ -510,15 +523,23 @@
       return ids.indexOf(m.id) >= 0 && !isFixed(m);
     });
     if (!ms.length) return null;
-    var kept = new Set(ms.map(function (m) {
-      return m.id;
-    }));
-    var minX = Math.min.apply(null, ms.map(function (m) {
-      return m.x;
-    }));
-    var minY = Math.min.apply(null, ms.map(function (m) {
-      return m.y;
-    }));
+    var kept = new Set(
+      ms.map(function (m) {
+        return m.id;
+      })
+    );
+    var minX = Math.min.apply(
+      null,
+      ms.map(function (m) {
+        return m.x;
+      })
+    );
+    var minY = Math.min.apply(
+      null,
+      ms.map(function (m) {
+        return m.y;
+      })
+    );
     return {
       machines: ms.map(function (m) {
         var c = JSON.parse(JSON.stringify(m));
@@ -563,7 +584,12 @@
     });
     clip.links.forEach(function (l) {
       if (map.has(l.from) && map.has(l.to)) {
-        board.links.push({ id: world.nextId++, from: map.get(l.from), to: map.get(l.to), port: l.port });
+        board.links.push({
+          id: world.nextId++,
+          from: map.get(l.from),
+          to: map.get(l.to),
+          port: l.port,
+        });
       }
     });
     invalidate();

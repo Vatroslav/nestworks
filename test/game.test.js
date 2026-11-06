@@ -29,7 +29,8 @@ function builder() {
     put(type, props) {
       b.actions++;
       b.row += 4;
-      return G.addMachine(world, b.board, Object.assign({ type, x: b.col || 0, y: b.row }, props)).id;
+      return G.addMachine(world, b.board, Object.assign({ type, x: b.col || 0, y: b.row }, props))
+        .id;
     },
     link(from, to, port) {
       b.actions++;
@@ -452,7 +453,10 @@ function playLadder() {
 
 test("the ladder: every goal in order, and at the end no machine on the board is left over", () => {
   const { b, goal, reached } = playLadder();
-  assert.deepStrictEqual(reached, GOALS.map((g) => g.id));
+  assert.deepStrictEqual(
+    reached,
+    GOALS.map((g) => g.id)
+  );
   const machines = G.boardCount(b.world, b.board);
   assert.strictEqual(G.chainCount(b.world, b.board, goal), machines);
   console.log("The ladder: " + machines + " machines, " + b.actions + " moves.");
@@ -467,10 +471,21 @@ test("the Goal takes only the block it wants, and the belt waits without losing 
   G.syncSim(sim, b.world, b.board);
   const belt = sim.belts.get(b.board.links[0].id);
   for (let t = 0; t < 200; t++) {
-    assert.strictEqual(G.stepSim(sim, b.world, [], G.sheet(1)).length, 0, "it took a block it does not want");
+    assert.strictEqual(
+      G.stepSim(sim, b.world, [], G.sheet(1)).length,
+      0,
+      "it took a block it does not want"
+    );
   }
-  assert.ok(belt.items.every((v) => v === G.sheet(3)), "the waiting belt should be full");
-  assert.strictEqual(G.stepSim(sim, b.world, [], G.sheet(3)).length, 1, "the waiting block goes in once it is wanted");
+  assert.ok(
+    belt.items.every((v) => v === G.sheet(3)),
+    "the waiting belt should be full"
+  );
+  assert.strictEqual(
+    G.stepSim(sim, b.world, [], G.sheet(3)).length,
+    1,
+    "the waiting block goes in once it is wanted"
+  );
 });
 
 test("an edit upstream clears old blocks off the belts, so the Goal is never stuck behind them", () => {
@@ -485,9 +500,14 @@ test("an edit upstream clears old blocks off the belts, so the Goal is never stu
   const left = G.cut(G.sheet(3), "L");
   const top = G.cut(G.sheet(3), "T");
   for (let t = 0; t < 100; t++) G.stepSim(sim, b.world, [], top);
-  G.configure(b.board.machines.find((m) => m.id === cut), { half: "T" });
+  G.configure(
+    b.board.machines.find((m) => m.id === cut),
+    { half: "T" }
+  );
   G.syncSim(sim, b.world, b.board);
-  sim.belts.forEach((belt) => assert.ok(belt.items.indexOf(left) < 0, "an old block stayed on a belt"));
+  sim.belts.forEach((belt) =>
+    assert.ok(belt.items.indexOf(left) < 0, "an old block stayed on a belt")
+  );
   let got = 0;
   for (let t = 0; t < 100; t++) got += G.stepSim(sim, b.world, [], top).length;
   assert.ok(got > 0, "the new block never arrived");
@@ -503,7 +523,10 @@ test("the Goal cannot be deleted, copied or compressed", () => {
   assert.strictEqual(G.copyMachines(b.world, b.board, [goal]), null);
   assert.strictEqual(G.compressCheck(b.world, b.board, [goal]).ok, false);
   const r = b.module([src, goal]);
-  assert.ok(b.board.machines.some((m) => m.id === goal), "the Goal stays outside the module");
+  assert.ok(
+    b.board.machines.some((m) => m.id === goal),
+    "the Goal stays outside the module"
+  );
   assert.strictEqual(G.indexBoard(b.board).out.get(r.machine.id).to, goal);
 });
 
@@ -515,8 +538,16 @@ test("big triangle 8x8: modules take a fraction of the moves of building cell by
   const naiveMachines = G.chainCount(naive.b.world, naive.b.board, naiveRes.sink);
   const { b } = playLadder();
   console.log(
-    "Big Triangle: alone cell by cell " + naiveMachines + " machines and " + naive.b.actions + " moves; " +
-      "the whole ladder with modules " + G.boardCount(b.world, b.board) + " machines and " + b.actions + " moves."
+    "Big Triangle: alone cell by cell " +
+      naiveMachines +
+      " machines and " +
+      naive.b.actions +
+      " moves; " +
+      "the whole ladder with modules " +
+      G.boardCount(b.world, b.board) +
+      " machines and " +
+      b.actions +
+      " moves."
   );
   assert.ok(b.actions * 2 < naive.b.actions, "modules must cut the move count substantially");
 });
