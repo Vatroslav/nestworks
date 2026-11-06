@@ -14,6 +14,7 @@
   var cutMemo = new Map();
   var overlayMemo = new Map();
   var moduleMemo = new Map();
+  var countMemo = new Map();
 
   function intern(w, h, cells) {
     var key = w + "x" + h + ":" + cells.join("");
@@ -281,6 +282,7 @@
 
   function invalidate() {
     moduleMemo.clear();
+    countMemo.clear();
   }
 
   function compute(world, m, inputs, ctx) {
@@ -342,7 +344,10 @@
 
   function machineWeight(world, m) {
     if (m.type === "source" || m.type === "cut" || m.type === "stack") return 1;
-    if (m.type === "module") return boardCount(world, world.defs[m.defId].board);
+    if (m.type === "module") {
+      if (!countMemo.has(m.defId)) countMemo.set(m.defId, boardCount(world, world.defs[m.defId].board));
+      return countMemo.get(m.defId);
+    }
     return 0;
   }
 
@@ -448,6 +453,8 @@
 
     var outLink = ix.out.get(root.id) || null;
     var rootOutRow = root.y - minY + outputRow(world, root);
+    var rootX = root.x;
+    var rootY = root.y;
     var number = world.nextModule++;
     var def = { id: "m" + number, name: "Module " + number, board: newBoard(), inputPads: [], outPad: 0 };
 
@@ -479,7 +486,8 @@
     def.board.links.push({ id: world.nextId++, from: root.id, to: outPad.id, port: 0 });
     world.defs[def.id] = def;
 
-    var inst = makeMachine(world, { type: "module", defId: def.id, x: minX, y: minY });
+    // The module takes the spot of the chain's last machine, so the outgoing belt stays as it was.
+    var inst = makeMachine(world, { type: "module", defId: def.id, x: rootX, y: rootY });
     var size = machineSize(world, inst);
     inst.y += findFreeOffset(world, board, [{ x: inst.x, y: inst.y, w: size.w, h: size.h }]);
     board.machines.push(inst);
