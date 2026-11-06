@@ -281,7 +281,7 @@
   function linkAt(wx, wy) {
     var found = null;
     frame().sim.belts.forEach(function (belt) {
-      if (found) return;
+      if (found || belt.touching) return;
       for (var i = 0; i < belt.path.length; i++) {
         var t = belt.path[i];
         if (Math.hypot(wx - (t.x + 0.5), wy - (t.y + 0.5)) < 0.6) {
@@ -337,7 +337,7 @@
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     sim.belts.forEach(function (belt) {
-      if (belt.link.id === pulledOff) return;
+      if (belt.link.id === pulledOff || belt.touching) return;
       var from = ix.byId.get(belt.link.from);
       var to = ix.byId.get(belt.link.to);
       var fr = G.machineRect(world, from);
@@ -359,7 +359,7 @@
     if (P >= 8) {
       var t = Math.min(1, S.acc / S.tickMs);
       sim.belts.forEach(function (belt) {
-        if (belt.link.id === pulledOff) return;
+        if (belt.link.id === pulledOff || belt.touching) return;
         var from = ix.byId.get(belt.link.from);
         var fr = G.machineRect(world, from);
         var startY = fr.y + G.outputRow(world, from) + 0.5;

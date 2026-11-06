@@ -24,7 +24,7 @@ Ništa se ne dodaje dok Vatra nije odigrao prototip i rekao da je zabavno. Agent
 - **Goal:** jedan, stoji na ploči od početka i ne može se dodati, obrisati ni kopirati. Prima samo traženi blok dok ne primi potreban broj, pa traži idući. Sve ostalo čeka na traci. Nakon zadnjeg cilja prima sve.
 - **Ciljevi su ljestvica:** svaki se nadograđuje na ono što je već na ploči, pa se ništa ne baca.
 - **Traka:** nosi samo ono što njezin stroj sada radi. Izmjena lanca skida stare blokove, pa ništa ne ostaje zaglavljeno pred Goalom.
-- **Dodir:** izlaz koji dodiruje slobodan ulaz spaja se sam kad jedna od građevina stigne na mjesto. Postojeća traka ostaje.
+- **Dodir:** izlaz koji dodiruje slobodan ulaz spaja se sam kad jedna od građevina stigne na mjesto. Postojeća traka ostaje, a traka skraćena do dodira postaje dodirna veza. Dodirna veza se ne crta i ne pokazuje tok.
 
 ## Gdje što živi
 

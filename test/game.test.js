@@ -391,6 +391,28 @@ test("buildings put side by side connect by themselves and flow one block per ti
   }
 });
 
+test("a belt shrunk until its dots touch becomes a touching link, and a belt again when they part", () => {
+  const { world, board, put } = touchingWorld();
+  const a = put("source", 0, 0, { color: 1 });
+  const cut = put("cut", 8, 0);
+  G.connect(world, board, a.id, cut.id, 0);
+  const sim = G.createSim();
+  const belt = (x) => {
+    cut.x = x;
+    G.syncSim(sim, world, board);
+    return sim.belts.get(board.links[0].id);
+  };
+  assert.strictEqual(belt(8).touching, false);
+  assert.strictEqual(belt(3).touching, true);
+  assert.strictEqual(belt(3).path.length, 1);
+  assert.strictEqual(board.links.length, 1);
+  assert.strictEqual(belt(8).touching, false);
+  // One tile of gap is the shortest belt that still shows.
+  assert.strictEqual(belt(4).touching, false);
+  assert.strictEqual(belt(4).path.length, 1);
+  assert.strictEqual(belt(3).touching, true);
+});
+
 test("only dots that really touch connect, and a Stack gets the input its dot touches", () => {
   const gap = touchingWorld();
   gap.put("source", 0, 0, { color: 1 });

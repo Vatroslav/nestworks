@@ -666,7 +666,7 @@
     var from = ix.byId.get(link.from);
     var to = ix.byId.get(link.to);
     var a = outputTile(world, from);
-    // Touching dots leave no room for a belt: one slot, hidden under the next building.
+    // Touching dots leave no room for a belt: one slot that is never drawn, however the link got here.
     if (dotsTouch(world, from, to, link.port)) return [a];
     var b = inputTile(world, to, link.port);
     return routeTiles(a.x, a.y, b.x, b.y);
@@ -687,10 +687,12 @@
     var made = evalBoard(world, board, ctx);
     board.links.forEach(function (link) {
       var path = linkPath(world, ix, link);
+      var touching = dotsTouch(world, ix.byId.get(link.from), ix.byId.get(link.to), link.port);
       var old = sim.belts.get(link.id);
       if (old && old.path.length === path.length) {
         old.path = path;
         old.link = link;
+        old.touching = touching;
         // A belt only carries what its machine makes now, so an edit upstream never leaves
         // old blocks waiting in front of a Goal that will not take them.
         var current = made.get(link.from) || 0;
@@ -702,6 +704,7 @@
         belts.set(link.id, {
           link: link,
           path: path,
+          touching: touching,
           items: new Array(path.length).fill(0),
           moved: new Array(path.length).fill(0),
         });
