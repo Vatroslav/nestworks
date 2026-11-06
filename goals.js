@@ -53,7 +53,7 @@
       name: "Two Yellow Corners",
       scale: 4,
       rows: ["21", "32"],
-      hint: "An output feeds one input, so this needs a second Yellow Quarter. Drag over its chain, press Ctrl+C, then Ctrl+V.",
+      hint: "An output feeds one input, so this needs a second Yellow Quarter. Drag over its chain, press Ctrl+C, then Ctrl+V. Then a new Stack: the copy on top, your last block below. Click the new Stack and choose the bottom right spot in its panel.",
     },
     {
       id: "blue-bit",
