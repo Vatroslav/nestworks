@@ -4,13 +4,7 @@
     {
       "name": "nestworks",
       "runtimeExecutable": "python",
-      "runtimeArgs": [
-        "-m",
-        "http.server",
-        "8797",
-        "--directory",
-        "C:/Users/mileu/github/nestworks"
-      ],
+      "runtimeArgs": ["C:/Users/mileu/github/nestworks/serve.py", "8797"],
       "port": 8797
     }
   ]

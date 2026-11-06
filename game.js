@@ -122,7 +122,7 @@
   }
 
   function newWorld() {
-    return { version: 1, nextId: 1, nextModule: 1, root: newBoard(), defs: {} };
+    return { version: 2, nextId: 1, nextModule: 1, root: newBoard(), defs: {} };
   }
 
   function inputCount(world, m) {
@@ -266,6 +266,43 @@
       return l.id !== linkId;
     });
     invalidate();
+  }
+
+  function dotsTouch(world, from, to, port) {
+    var a = outputTile(world, from);
+    var b = inputTile(world, to, port);
+    return a.x === b.x + 1 && a.y === b.y;
+  }
+
+  // An output touching a free input connects by itself. A belt that is already there stays, so
+  // moving a building never breaks a chain. ids are the buildings that just arrived; without them,
+  // the whole board.
+  function autoConnect(world, board, ids) {
+    var made = 0;
+    board.machines.forEach(function (from) {
+      if (!hasOutput(from)) return;
+      board.machines.forEach(function (to) {
+        if (from === to) return;
+        if (ids && ids.indexOf(from.id) < 0 && ids.indexOf(to.id) < 0) return;
+        for (var port = 0; port < inputCount(world, to); port++) {
+          if (!dotsTouch(world, from, to, port)) continue;
+          var ix = indexBoard(board);
+          if (ix.out.has(from.id) || ix.into.has(to.id + ":" + port)) continue;
+          if (connect(world, board, from.id, to.id, port).link) made++;
+        }
+      });
+    });
+    return made;
+  }
+
+  // Saves from before touching dots connected by themselves catch up once.
+  function upgradeWorld(world) {
+    if (world.version >= 2) return;
+    autoConnect(world, world.root);
+    Object.keys(world.defs).forEach(function (id) {
+      autoConnect(world, world.defs[id].board);
+    });
+    world.version = 2;
   }
 
   function removeMachines(board, ids) {
@@ -626,8 +663,12 @@
   }
 
   function linkPath(world, ix, link) {
-    var a = outputTile(world, ix.byId.get(link.from));
-    var b = inputTile(world, ix.byId.get(link.to), link.port);
+    var from = ix.byId.get(link.from);
+    var to = ix.byId.get(link.to);
+    var a = outputTile(world, from);
+    // Touching dots leave no room for a belt: one slot, hidden under the next building.
+    if (dotsTouch(world, from, to, link.port)) return [a];
+    var b = inputTile(world, to, link.port);
     return routeTiles(a.x, a.y, b.x, b.y);
   }
 
@@ -797,6 +838,8 @@
     findFreeOffset: findFreeOffset,
     connect: connect,
     disconnect: disconnect,
+    autoConnect: autoConnect,
+    upgradeWorld: upgradeWorld,
     removeMachines: removeMachines,
     invalidate: invalidate,
     evalBoard: evalBoard,

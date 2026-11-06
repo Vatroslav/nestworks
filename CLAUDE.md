@@ -24,6 +24,7 @@ Ništa se ne dodaje dok Vatra nije odigrao prototip i rekao da je zabavno. Agent
 - **Goal:** jedan, stoji na ploči od početka i ne može se dodati, obrisati ni kopirati. Prima samo traženi blok dok ne primi potreban broj, pa traži idući. Sve ostalo čeka na traci. Nakon zadnjeg cilja prima sve.
 - **Ciljevi su ljestvica:** svaki se nadograđuje na ono što je već na ploči, pa se ništa ne baca.
 - **Traka:** nosi samo ono što njezin stroj sada radi. Izmjena lanca skida stare blokove, pa ništa ne ostaje zaglavljeno pred Goalom.
+- **Dodir:** izlaz koji dodiruje slobodan ulaz spaja se sam kad jedna od građevina stigne na mjesto. Postojeća traka ostaje.
 
 ## Gdje što živi
 
@@ -38,7 +39,7 @@ Vanilla JS, klasične skripte s globalima, bez build sustava. Igra nema ovisnost
 
 ## Pokretanje
 
-- Igra: `preview_start` s imenom `nestworks` (lokalni server na portu 8797). Radi i otvaranjem `index.html` izravno.
+- Igra: `preview_start` s imenom `nestworks` (`serve.py`, lokalni server bez cachea na portu 8797). Radi i otvaranjem `index.html` izravno.
 - Testovi: `npm test` u ovom folderu.
 - Lint i format: `npx eslint "**/*.{js,mjs}"` i `npx prettier --write "**/*.{js,mjs,json,css,html,md}"`. Hook `.claude/scripts/format-on-save.sh` ih pokreće nakon svake izmjene, ali samo za fileove ovog repoa.
 

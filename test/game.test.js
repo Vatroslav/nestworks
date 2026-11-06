@@ -362,6 +362,107 @@ test("an output feeds one input: a new belt replaces the old one", () => {
   assert.strictEqual(b.board.links[0].to, c2);
 });
 
+function touchingWorld() {
+  const world = G.newWorld();
+  const board = world.root;
+  const put = (type, x, y, props) =>
+    G.addMachine(world, board, Object.assign({ type, x, y }, props));
+  return { world, board, put };
+}
+
+test("buildings put side by side connect by themselves and flow one block per tick", () => {
+  const { world, board, put } = touchingWorld();
+  put("source", 0, 0, { color: 1 });
+  put("cut", 3, 0, { half: "L" });
+  const end = put("cut", 6, 0, { half: "T" });
+  put("goal", 9, 0);
+  assert.strictEqual(G.autoConnect(world, board), 3);
+  const expected = G.cut(G.cut(G.sheet(1), "L"), "T");
+  assert.strictEqual(G.evalBoard(world, board, []).get(end.id), expected);
+
+  const sim = G.createSim();
+  G.syncSim(sim, world, board);
+  board.links.forEach((l) => assert.strictEqual(sim.belts.get(l.id).path.length, 1));
+  for (let t = 0; t < 20; t++) G.stepSim(sim, world, []);
+  for (let t = 0; t < 100; t++) {
+    const ev = G.stepSim(sim, world, []);
+    assert.strictEqual(ev.length, 1, "tick " + t);
+    assert.strictEqual(ev[0].block, expected);
+  }
+});
+
+test("only dots that really touch connect, and a Stack gets the input its dot touches", () => {
+  const gap = touchingWorld();
+  gap.put("source", 0, 0, { color: 1 });
+  gap.put("cut", 4, 0);
+  gap.put("cut", 20, 1);
+  assert.strictEqual(G.autoConnect(gap.world, gap.board), 0);
+
+  const offset = touchingWorld();
+  offset.put("source", 0, 0, { color: 1 });
+  offset.put("cut", 3, 1);
+  assert.strictEqual(G.autoConnect(offset.world, offset.board), 0);
+
+  const top = touchingWorld();
+  top.put("source", 0, 0, { color: 1 });
+  top.put("stack", 3, 1);
+  G.autoConnect(top.world, top.board);
+  assert.strictEqual(top.board.links[0].port, 0);
+
+  const base = touchingWorld();
+  base.put("source", 0, 0, { color: 1 });
+  base.put("stack", 3, -1);
+  G.autoConnect(base.world, base.board);
+  assert.strictEqual(base.board.links[0].port, 1);
+});
+
+test("touching dots never take over a belt that is already there", () => {
+  const taken = touchingWorld();
+  const a = taken.put("source", 0, 0, { color: 1 });
+  const cut = taken.put("cut", 3, 0);
+  const other = taken.put("source", 20, 0, { color: 2 });
+  G.connect(taken.world, taken.board, other.id, cut.id, 0);
+  assert.strictEqual(G.autoConnect(taken.world, taken.board, [a.id, cut.id]), 0);
+  assert.strictEqual(taken.board.links[0].from, other.id);
+
+  const busy = touchingWorld();
+  const b = busy.put("source", 0, 0, { color: 1 });
+  const next = busy.put("cut", 3, 0);
+  const far = busy.put("cut", 20, 8);
+  G.connect(busy.world, busy.board, b.id, far.id, 0);
+  assert.strictEqual(G.autoConnect(busy.world, busy.board, [b.id, next.id]), 0);
+  assert.strictEqual(busy.board.links[0].to, far.id);
+});
+
+test("a belt pulled off touching dots stays off until one of the buildings arrives again", () => {
+  const { world, board, put } = touchingWorld();
+  const a = put("source", 0, 0, { color: 1 });
+  const cut = put("cut", 3, 0);
+  const elsewhere = put("source", 20, 0, { color: 2 });
+  G.autoConnect(world, board, [cut.id]);
+  G.disconnect(board, board.links[0].id);
+  assert.strictEqual(G.autoConnect(world, board, [elsewhere.id]), 0);
+  assert.strictEqual(G.autoConnect(world, board, [a.id]), 1);
+});
+
+test("an older save connects its touching dots once, on every board", () => {
+  const { world, board, put } = touchingWorld();
+  const a = put("source", 0, 0, { color: 1 });
+  put("cut", 3, 0);
+  const def = G.compress(world, board, [a.id]).def;
+  G.addMachine(world, def.board, { type: "cut", x: 3, y: 0 });
+  world.version = 1;
+  board.links = [];
+  G.upgradeWorld(world);
+  assert.strictEqual(world.version, 2);
+  assert.strictEqual(board.links.length, 1);
+  assert.ok(def.board.links.some((l) => l.from === a.id));
+
+  G.disconnect(board, board.links[0].id);
+  G.upgradeWorld(world);
+  assert.strictEqual(board.links.length, 0);
+});
+
 test("a module cannot contain itself, even indirectly", () => {
   const b = builder();
   const inner = b.module([b.put("source", { color: 1 })]);

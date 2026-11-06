@@ -593,7 +593,8 @@
     if (!G.isFree(S.world, board(), r)) return;
     edit(function () {
       var props = Object.assign({}, S.tool, { x: r.x, y: r.y });
-      G.addMachine(S.world, board(), props);
+      var m = G.addMachine(S.world, board(), props);
+      G.autoConnect(S.world, board(), [m.id]);
       S.selection.clear();
     });
   }
@@ -620,6 +621,7 @@
     }
     edit(function () {
       var r = G.compress(S.world, board(), selectedIds());
+      G.autoConnect(S.world, board(), [r.machine.id]);
       S.selection.clear();
       S.selection.add(r.machine.id);
       toast(r.def.name + ": " + machineWord(G.boardCount(S.world, r.def.board)));
@@ -643,6 +645,7 @@
         toast(res.error);
         return false;
       }
+      G.autoConnect(S.world, board(), res.ids);
       S.selection = new Set(res.ids);
     });
   }
@@ -957,6 +960,7 @@
       structureChanged();
       return;
     }
+    G.autoConnect(S.world, board(), Array.from(ids));
     pushUndo(d.snapshot);
     structureChanged();
   }
@@ -1612,6 +1616,7 @@
     var data = load();
     if (data) {
       S.world = data.world;
+      G.upgradeWorld(S.world);
       S.goals = data.goals || {};
       S.tickMs = data.tickMs || 200;
       S.stack = [
