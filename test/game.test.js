@@ -52,6 +52,12 @@ function builder() {
       b.link(bottom, p, 1);
       return p;
     },
+    join(first, second, dir) {
+      const j = b.put("join", { dir });
+      b.link(first, j, 0);
+      b.link(second, j, 1);
+      return j;
+    },
     module(ids) {
       b.actions++;
       const r = G.compress(world, b.board, ids);
@@ -98,7 +104,7 @@ function isPowerOfTwo(n) {
   return n >= 1 && (n & (n - 1)) === 0;
 }
 
-// A base of the most common colour and one cell chain per differing cell: the worst path, but always possible.
+// A base of the most common colour and one smallest block per differing field: the worst path, but always possible.
 function buildNaive(goal) {
   const target = G.block(G.blockFromRows(goal.rows, goal.scale));
   const counts = {};
@@ -106,14 +112,19 @@ function buildNaive(goal) {
   const base = Number(Object.keys(counts).sort((a, c) => counts[c] - counts[a])[0]);
   const b = builder();
   const cuts = [];
-  for (let w = 8; w > target.w; w /= 2) cuts.push("L");
-  for (let h = 8; h > target.h; h /= 2) cuts.push("T");
-  let end = b.source(base, cuts);
-  for (let y = 0; y < target.h; y++) {
-    for (let x = 0; x < target.w; x++) {
-      const c = target.cells[y * target.w + x];
+  for (let w = G.SHEET; w > target.w; w /= 2) cuts.push("L");
+  for (let h = G.SHEET; h > target.h; h /= 2) cuts.push("T");
+  const row = () =>
+    target.w > G.SHEET
+      ? b.join(b.source(base, cuts), b.source(base, cuts), "H")
+      : b.source(base, cuts);
+  let end = target.h > G.SHEET ? b.join(row(), row(), "V") : row();
+  const side = G.MIN_SIDE;
+  for (let y = 0; y < target.h / side; y++) {
+    for (let x = 0; x < target.w / side; x++) {
+      const c = target.cells[y * side * target.w + x * side];
       if (c !== base) {
-        const cell = b.source(c, ["L", "L", "L", "T", "T", "T"]);
+        const cell = b.source(c, ["L", "L", "T", "T"]);
         end = b.over(cell, end, x, y);
       }
     }
@@ -121,29 +132,75 @@ function buildNaive(goal) {
   return { b, end, target };
 }
 
-test("every cut and every stack gives a valid block, sides are always powers of two", () => {
+test("every cut, stack and join gives a valid block, sides are powers of two within the limits", () => {
   const rnd = mulberry32(7);
   const pool = [1, 2, 3, 4, 5].map(G.sheet);
   for (let i = 0; i < 20000; i++) {
     const a = pool[Math.floor(rnd() * pool.length)];
     const c = pool[Math.floor(rnd() * pool.length)];
+    const kind = rnd();
     let id;
-    if (rnd() < 0.5) id = G.cut(a, G.HALVES[Math.floor(rnd() * 4)]);
-    else id = G.overlay(a, c, Math.floor(rnd() * 8), Math.floor(rnd() * 8));
+    if (kind < 0.4) id = G.cut(a, G.HALVES[Math.floor(rnd() * 4)]);
+    else if (kind < 0.7) id = G.overlay(a, c, Math.floor(rnd() * 8), Math.floor(rnd() * 8));
+    else id = G.join(a, c, rnd() < 0.5 ? "H" : "V");
     const blk = G.block(id);
     assert.ok(id > 0);
     assert.ok(isPowerOfTwo(blk.w) && isPowerOfTwo(blk.h), blk.key);
+    assert.ok(Math.min(blk.w, blk.h) >= G.MIN_SIDE, blk.key);
+    assert.ok(Math.max(blk.w, blk.h) <= G.MAX_SIDE, blk.key);
     assert.strictEqual(blk.cells.length, blk.w * blk.h);
     if (pool.length < 400 && pool.indexOf(id) < 0) pool.push(id);
   }
 });
 
-test("a block 1 wide passes a cut uncut, the other axis still cuts", () => {
-  const cell = G.blockFromRows(["1"], 1);
-  assert.strictEqual(G.cut(cell, "L"), cell);
-  const tall = G.blockFromRows(["1", "1"], 1);
+test("a block at the smallest size passes a cut uncut, the other axis still cuts", () => {
+  const bit = G.blockFromRows(["1"], G.MIN_SIDE);
+  assert.strictEqual(G.cut(bit, "L"), bit);
+  const tall = G.blockFromRows(["1", "1"], G.MIN_SIDE);
   assert.strictEqual(G.cut(tall, "R"), tall);
-  assert.strictEqual(G.block(G.cut(tall, "T")).h, 1);
+  assert.strictEqual(G.block(G.cut(tall, "T")).h, G.MIN_SIDE);
+});
+
+test("join: two blocks side by side or one above the other, twice as long", () => {
+  const red = G.sheet(3);
+  const blue = G.sheet(1);
+  assert.strictEqual(
+    G.join(G.cut(red, "L"), G.cut(blue, "L"), "H"),
+    G.blockFromRows(["31", "31"], 4)
+  );
+  assert.strictEqual(
+    G.join(G.cut(red, "T"), G.cut(blue, "T"), "V"),
+    G.blockFromRows(["33", "11"], 4)
+  );
+  const wide = G.block(G.join(red, blue, "H"));
+  assert.deepStrictEqual([wide.w, wide.h], [16, 8]);
+});
+
+test("join: a smaller block leaves room empty, and a Stack can fill it", () => {
+  const quarter = G.cut(G.cut(G.sheet(2), "L"), "T");
+  const holed = G.join(G.sheet(1), quarter, "H");
+  assert.strictEqual(holed, G.blockFromRows(["112.", "11.."], 4));
+  const base = G.join(G.sheet(3), G.sheet(3), "H");
+  assert.strictEqual(G.overlay(holed, base, 0, 0), G.blockFromRows(["1123", "1133"], 4));
+});
+
+test("join: past the largest size the first block passes through", () => {
+  const wide = G.join(G.sheet(1), G.sheet(2), "H");
+  assert.strictEqual(G.join(wide, G.sheet(3), "H"), wide);
+  const big = G.join(wide, wide, "V");
+  assert.deepStrictEqual([G.block(big).w, G.block(big).h], [16, 16]);
+  assert.strictEqual(G.join(big, big, "V"), big);
+});
+
+test("a join survives copy and paste and keeps its direction", () => {
+  const b = builder();
+  const j = b.join(b.put("source", { color: 1 }), b.put("source", { color: 2 }), "V");
+  const ids = b.board.machines.map((m) => m.id);
+  const pasted = G.paste(b.world, b.board, G.copyMachines(b.world, b.board, ids), 40, 0, null);
+  const copy = pasted.ids[pasted.ids.length - 1];
+  const evals = G.evalBoard(b.world, b.board, []);
+  assert.strictEqual(evals.get(copy), evals.get(j));
+  assert.strictEqual(G.block(evals.get(copy)).h, 16);
 });
 
 test("design example: a red sheet with a blue quarter takes 5 machines", () => {
@@ -156,7 +213,7 @@ test("design example: a red sheet with a blue quarter takes 5 machines", () => {
   assert.strictEqual(G.chainCount(b.world, b.board, res.sink), 5);
 });
 
-test("all twelve goals can be built from the three buildings alone", () => {
+test("all twelve goals can be built from the four buildings alone", () => {
   assert.strictEqual(GOALS.length, 12);
   const report = [];
   GOALS.forEach((goal) => {
@@ -170,10 +227,18 @@ test("all twelve goals can be built from the three buildings alone", () => {
 
 function randomTree(b, rnd, depth) {
   if (depth === 0 || rnd() < 0.2) return b.put("source", { color: 1 + Math.floor(rnd() * 5) });
-  if (rnd() < 0.5) {
+  const kind = rnd();
+  if (kind < 0.5) {
     const c = b.put("cut", { half: G.HALVES[Math.floor(rnd() * 4)] });
     b.link(randomTree(b, rnd, depth - 1), c);
     return c;
+  }
+  if (kind < 0.7) {
+    return b.join(
+      randomTree(b, rnd, depth - 1),
+      randomTree(b, rnd, depth - 1),
+      rnd() < 0.5 ? "H" : "V"
+    );
   }
   const p = b.put("stack", { pos: { x: Math.floor(rnd() * 8), y: Math.floor(rnd() * 8) } });
   b.link(randomTree(b, rnd, depth - 1), p, 0);
@@ -553,23 +618,27 @@ function playLadder() {
   let mark = b.board.machines.map((m) => m.id);
   const bit = b.source(1, ["L", "T", "L", "T"]);
   reach("blue-bit", bit);
-  const notch = b.over(b.source(2, ["L", "L", "L", "T", "T", "T"]), bit, 1, 1);
-  reach("notched-bit", notch);
+
+  const bitModule = b.module(machinesSince(mark));
+  mark = b.board.machines.map((m) => m.id).filter((id) => id !== bitModule.machine.id);
+  let notch = b.over(bitModule.machine.id, b.source(2, ["L", "T"]), 0, 0);
+  notch = b.over(b.instance(bitModule.def.id), notch, 1, 0);
+  notch = b.over(b.instance(bitModule.def.id), notch, 0, 1);
+  reach("notched-quarter", notch);
 
   const notchModule = b.module(machinesSince(mark));
-  assert.strictEqual(G.boardCount(b.world, notchModule.def.board), 13);
+  assert.strictEqual(G.boardCount(b.world, notchModule.def.board), 21);
   mark = b.board.machines.map((m) => m.id).filter((id) => id !== notchModule.machine.id);
-  let tile = b.over(notchModule.machine.id, b.source(2, ["L", "T"]), 0, 0);
+  let tile = b.over(notchModule.machine.id, b.source(2, []), 0, 0);
   tile = b.over(b.instance(notchModule.def.id), tile, 1, 0);
   tile = b.over(b.instance(notchModule.def.id), tile, 0, 1);
-  reach("little-triangle", tile);
+  reach("little-triangle-8", tile);
 
   const tileModule = b.module(machinesSince(mark));
-  let end = b.over(tileModule.machine.id, corners, 0, 0);
-  reach("triangle-on-flag", end);
-  end = b.over(b.instance(tileModule.def.id), end, 1, 0);
-  end = b.over(b.instance(tileModule.def.id), end, 0, 1);
-  reach("big-triangle", end);
+  const lastRow = b.join(tileModule.machine.id, corners, "H");
+  reach("triangle-and-corners", lastRow);
+  const topRow = b.join(b.instance(tileModule.def.id), b.instance(tileModule.def.id), "H");
+  reach("big-triangle-16", b.join(topRow, lastRow, "V"));
 
   return { b, goal, reached };
 }
@@ -653,15 +722,15 @@ test("the Goal cannot be deleted, copied or compressed", () => {
   assert.strictEqual(G.indexBoard(b.board).out.get(r.machine.id).to, goal);
 });
 
-test("big triangle 8x8: modules take a fraction of the moves of building cell by cell", () => {
-  const goal = GOALS.find((g) => g.id === "big-triangle");
+test("big triangle 16x16: modules take a fraction of the moves of building field by field", () => {
+  const goal = GOALS.find((g) => g.id === "big-triangle-16");
   const naive = buildNaive(goal);
   const naiveRes = deliver(naive.b, naive.end);
   assert.strictEqual(naiveRes.block, naive.target.id);
   const naiveMachines = G.chainCount(naive.b.world, naive.b.board, naiveRes.sink);
   const { b } = playLadder();
   console.log(
-    "Big Triangle: alone cell by cell " +
+    "Big Triangle: alone field by field " +
       naiveMachines +
       " machines and " +
       naive.b.actions +

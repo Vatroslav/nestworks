@@ -15,10 +15,12 @@
   var COLORS = [null, "#1f5ed9", "#fed454", "#e52300", "#25984d", "#94cdff"];
   var COLOR_NAMES = [null, "Blue", "Yellow", "Red", "Green", "Sky"];
   var HALF_NAMES = { L: "Left", R: "Right", T: "Top", B: "Bottom" };
+  var JOIN_NAMES = { H: "Side by side", V: "One above the other" };
   var TYPE_NAMES = {
     source: "Source",
     cut: "Cut",
     stack: "Stack",
+    join: "Join",
     goal: "Goal",
     in: "Input",
     out: "Output",
@@ -27,6 +29,7 @@
     source: "#3a4252",
     cut: "#44495c",
     stack: "#4c4563",
+    join: "#5a4458",
     goal: "#5a4d35",
     module: "#2f5354",
     in: "#37503b",
@@ -220,10 +223,11 @@
     return c;
   }
 
-  // Size is the on-screen width of a full 8-cell block, so a cut block looks smaller.
+  // Size is the on-screen width of a full 8-cell block, so a cut block looks smaller and a bigger
+  // one shrinks to fit.
   function drawBlock(g, id, cx, cy, size) {
     var b = G.block(id);
-    var cell = size / G.SHEET;
+    var cell = size / Math.max(G.SHEET, b.w, b.h);
     var w = b.w * cell;
     var h = b.h * cell;
     g.imageSmoothingEnabled = false;
@@ -498,6 +502,7 @@
         ctx.fillStyle = "rgba(255,255,255,0.8)";
         drawHalfGlyph(x + w - P * 0.5, y + P * 0.12, P * 0.36, m.half);
       }
+      if (m.type === "join") drawJoinGlyph(x + w - P * 0.5, y + P * 0.12, P * 0.36, m.dir);
       if (m.type === "module") {
         ctx.fillStyle = "rgba(255,255,255,0.75)";
         ctx.textBaseline = "bottom";
@@ -526,14 +531,32 @@
       var iy = y + (G.inputRow(S.world, m, p) + 0.5) * P;
       var bigIn = hp && hp.kind === "in" && hp.port === p;
       circle(x, iy, bigIn ? dot * 1.5 : dot, linking ? "#ffffff" : "#94cdff");
-      if (m.type === "stack" && P >= 18) {
+      var portLabel = P >= 18 ? inputLabel(m, p) : null;
+      if (portLabel) {
         ctx.fillStyle = "rgba(255,255,255,0.75)";
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         ctx.font = Math.round(P * 0.28) + "px system-ui, sans-serif";
-        ctx.fillText(p === 0 ? "top" : "base", x + dot + 2, iy + (p === 0 ? P * 0.34 : -P * 0.34));
+        ctx.fillText(portLabel, x + dot + 2, iy + (p === 0 ? P * 0.34 : -P * 0.34));
       }
     }
+  }
+
+  function inputLabel(m, port) {
+    if (m.type === "stack") return port === 0 ? "top" : "base";
+    if (m.type !== "join") return null;
+    if (m.dir === "H") return port === 0 ? "left" : "right";
+    return port === 0 ? "top" : "bottom";
+  }
+
+  function drawJoinGlyph(x, y, s, dir) {
+    ctx.strokeStyle = "rgba(255,255,255,0.8)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, s, s);
+    ctx.beginPath();
+    ctx.moveTo(dir === "H" ? x + s / 2 : x, dir === "H" ? y : y + s / 2);
+    ctx.lineTo(dir === "H" ? x + s / 2 : x + s, dir === "H" ? y + s : y + s / 2);
+    ctx.stroke();
   }
 
   function drawHalfGlyph(x, y, s, half) {
@@ -562,7 +585,7 @@
   function toolInputs(tool) {
     return tool.type === "module"
       ? S.world.defs[tool.defId].inputPads.length
-      : tool.type === "stack"
+      : tool.type === "stack" || tool.type === "join"
         ? 2
         : 1;
   }
@@ -778,6 +801,12 @@
     edit(function () {
       var i = G.HALVES.indexOf(m.half);
       G.configure(m, { half: G.HALVES[(i + 1) % 4] });
+    });
+  }
+
+  function flipJoin(m) {
+    edit(function () {
+      G.configure(m, { dir: m.dir === "H" ? "V" : "H" });
     });
   }
 
@@ -1056,7 +1085,11 @@
       if (S.tool && S.tool.type === "cut") {
         S.tool.half = G.HALVES[(G.HALVES.indexOf(S.tool.half) + 1) % 4];
         toast("Cut keeps: " + HALF_NAMES[S.tool.half]);
+      } else if (S.tool && S.tool.type === "join") {
+        S.tool.dir = S.tool.dir === "H" ? "V" : "H";
+        toast("Join: " + JOIN_NAMES[S.tool.dir]);
       } else if (m && m.type === "cut") cycleCut(m);
+      else if (m && m.type === "join") flipJoin(m);
     } else if (key === "enter") {
       var s = onlySelected();
       if (s && s.type === "module") enterModule(s);
@@ -1066,6 +1099,8 @@
       setTool({ type: "cut", half: "L" });
     } else if (key === "e") {
       setTool({ type: "stack" });
+    } else if (key === "f") {
+      setTool({ type: "join", dir: "H" });
     } else if (key.indexOf("arrow") === 0) {
       var dx = key === "arrowleft" ? -1 : key === "arrowright" ? 1 : 0;
       var dy = key === "arrowup" ? -1 : key === "arrowdown" ? 1 : 0;
@@ -1253,6 +1288,7 @@
       el("div", { class: "group" }, [
         toolButton("Cut", "Q", { type: "cut", half: "L" }),
         toolButton("Stack", "E", { type: "stack" }),
+        toolButton("Join", "F", { type: "join", dir: "H" }),
       ])
     );
     box.appendChild(el("div", { class: "divider" }));
@@ -1387,6 +1423,40 @@
       );
     }
 
+    if (m.type === "join") {
+      box.appendChild(el("p", { class: "muted", text: "Puts the two blocks (R):" }));
+      var ways = el("div", { class: "row" });
+      ["H", "V"].forEach(function (dir) {
+        ways.appendChild(
+          el("button", {
+            class: m.dir === dir ? "active" : "",
+            text: JOIN_NAMES[dir],
+            on: function () {
+              edit(function () {
+                G.configure(m, { dir: dir });
+              });
+            },
+          })
+        );
+      });
+      box.appendChild(ways);
+      if (!(inputs[0] && inputs[1])) {
+        box.appendChild(
+          el("p", {
+            class: "muted",
+            text: "Connect both inputs. The upper input goes first: on the left, or on top.",
+          })
+        );
+      } else if (product === inputs[0]) {
+        box.appendChild(
+          el("p", {
+            class: "muted",
+            text: "That would pass the largest size, so the first block passes through.",
+          })
+        );
+      }
+    }
+
     if (m.type === "module") {
       var def = S.world.defs[m.defId];
       var name = el("input", { type: "text", value: def.name, "aria-label": "Module name" });
@@ -1449,7 +1519,13 @@
       );
     }
 
-    if (m.type === "source" || m.type === "cut" || m.type === "stack" || m.type === "module") {
+    if (
+      m.type === "source" ||
+      m.type === "cut" ||
+      m.type === "stack" ||
+      m.type === "join" ||
+      m.type === "module"
+    ) {
       compressControls(box, [m.id]);
     }
     if (!G.isFixed(m)) {

@@ -3,16 +3,19 @@
   "use strict";
 
   var SHEET = 8;
+  var MIN_SIDE = 2;
+  var MAX_SIDE = 16;
   var HALVES = ["L", "R", "T", "B"];
 
   // ---------- Blocks ----------
-  // A block is a rectangle of cells (sides 1, 2, 4 or 8). A cell is 0 (empty) or a colour 1-5.
+  // A block is a rectangle of cells (sides 2, 4, 8 or 16). A cell is 0 (empty) or a colour 1-5.
   // Blocks are interned: the same content always has the same id.
 
   var blocks = [null];
   var blockIds = new Map();
   var cutMemo = new Map();
   var overlayMemo = new Map();
+  var joinMemo = new Map();
   var moduleMemo = new Map();
   var countMemo = new Map();
 
@@ -49,14 +52,14 @@
     return intern(w, h, cells);
   }
 
-  // Keeps one half. A block that cannot be halved along that axis passes through uncut.
+  // Keeps one half. A block already at the smallest size along that axis passes through uncut.
   function cut(id, half) {
     var key = id + half;
     if (cutMemo.has(key)) return cutMemo.get(key);
     var b = blocks[id];
     var vertical = half === "L" || half === "R";
     var result = id;
-    if (vertical ? b.w > 1 : b.h > 1) {
+    if (vertical ? b.w > MIN_SIDE : b.h > MIN_SIDE) {
       var w = vertical ? b.w / 2 : b.w;
       var h = vertical ? b.h : b.h / 2;
       var ox = half === "R" ? b.w / 2 : 0;
@@ -115,6 +118,36 @@
     return result;
   }
 
+  // Two blocks side by side (H) or one above the other (V). Each gets a slot as long as the longer
+  // of the two, so the sides stay powers of two, and what a smaller block does not fill stays empty.
+  // A result that would pass the largest size is not made: the first block passes through.
+  function join(firstId, secondId, dir) {
+    var key = firstId + "," + secondId + "," + dir;
+    if (joinMemo.has(key)) return joinMemo.get(key);
+    var a = blocks[firstId];
+    var b = blocks[secondId];
+    var sideways = dir === "H";
+    var slot = sideways ? Math.max(a.w, b.w) : Math.max(a.h, b.h);
+    var result = firstId;
+    if (slot * 2 <= MAX_SIDE) {
+      var W = sideways ? slot * 2 : Math.max(a.w, b.w);
+      var H = sideways ? Math.max(a.h, b.h) : slot * 2;
+      var cells = [];
+      var i;
+      for (i = 0; i < W * H; i++) cells.push(0);
+      var place = function (blk, ox, oy) {
+        for (var y = 0; y < blk.h; y++) {
+          for (var x = 0; x < blk.w; x++) cells[(y + oy) * W + x + ox] = blk.cells[y * blk.w + x];
+        }
+      };
+      place(a, 0, 0);
+      place(b, sideways ? slot : 0, sideways ? 0 : slot);
+      result = intern(W, H, cells);
+    }
+    joinMemo.set(key, result);
+    return result;
+  }
+
   // ---------- World ----------
 
   function newBoard() {
@@ -132,6 +165,7 @@
       case "out":
         return 1;
       case "stack":
+      case "join":
         return 2;
       case "module":
         return world.defs[m.defId].inputPads.length;
@@ -176,6 +210,7 @@
     if (m.type === "source") m.color = props.color || 1;
     if (m.type === "cut") m.half = props.half || "L";
     if (m.type === "stack") m.pos = props.pos ? { x: props.pos.x, y: props.pos.y } : { x: 0, y: 0 };
+    if (m.type === "join") m.dir = props.dir || "H";
     if (m.type === "module") m.defId = props.defId;
     if (m.type === "in") m.index = props.index;
     return m;
@@ -335,6 +370,8 @@
         return inputs[0] ? cut(inputs[0], m.half) : 0;
       case "stack":
         return inputs[0] && inputs[1] ? overlay(inputs[0], inputs[1], m.pos.x, m.pos.y) : 0;
+      case "join":
+        return inputs[0] && inputs[1] ? join(inputs[0], inputs[1], m.dir) : 0;
       case "module":
         return inputs.every(Boolean) ? evalModule(world, m.defId, inputs) : 0;
       case "in":
@@ -385,7 +422,9 @@
   }
 
   function machineWeight(world, m) {
-    if (m.type === "source" || m.type === "cut" || m.type === "stack") return 1;
+    if (m.type === "source" || m.type === "cut" || m.type === "stack" || m.type === "join") {
+      return 1;
+    }
     if (m.type === "module") {
       if (!countMemo.has(m.defId))
         countMemo.set(m.defId, boardCount(world, world.defs[m.defId].board));
@@ -614,6 +653,7 @@
         color: c.color,
         half: c.half,
         pos: c.pos,
+        dir: c.dir,
         defId: c.defId,
       });
       board.machines.push(m);
@@ -818,12 +858,15 @@
 
   root.NWGame = {
     SHEET: SHEET,
+    MIN_SIDE: MIN_SIDE,
+    MAX_SIDE: MAX_SIDE,
     HALVES: HALVES,
     block: block,
     sheet: sheet,
     blockFromRows: blockFromRows,
     cut: cut,
     overlay: overlay,
+    join: join,
     overlaySlots: overlaySlots,
     newWorld: newWorld,
     newBoard: newBoard,
