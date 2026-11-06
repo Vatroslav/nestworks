@@ -155,7 +155,7 @@
   }
 
   function newWorld() {
-    return { version: 2, nextId: 1, nextModule: 1, root: newBoard(), defs: {} };
+    return { version: 3, nextId: 1, nextModule: 1, root: newBoard(), defs: {} };
   }
 
   function inputCount(world, m) {
@@ -183,16 +183,26 @@
     return m.type === "goal" || m.type === "in" || m.type === "out";
   }
 
+  // A module is a frame around its machines, so it is as big as they are. Its inputs and output are
+  // dots on the frame's edge, with no size of their own.
   function machineSize(world, m) {
+    if (m.type === "in" || m.type === "out") return { w: 0, h: 1 };
+    if (m.type === "module") {
+      var def = world.defs[m.defId];
+      return { w: def.w, h: def.h };
+    }
     return { w: 3, h: Math.max(3, 2 * inputCount(world, m) - 1) };
   }
 
   function inputRow(world, m, port) {
+    if (m.type === "out") return 0;
+    if (m.type === "module") return world.defs[m.defId].inRows[port];
     var n = inputCount(world, m);
     return n === 1 ? 1 : port * 2;
   }
 
   function outputRow(world, m) {
+    if (m.type === "module") return world.defs[m.defId].outRow;
     return (machineSize(world, m).h - 1) / 2;
   }
 
@@ -256,6 +266,7 @@
   function isFree(world, board, rect, ignore) {
     return board.machines.every(function (m) {
       if (ignore && ignore.has(m.id)) return true;
+      if (m.type === "in" || m.type === "out") return true;
       return !rectsOverlap(rect, machineRect(world, m));
     });
   }
@@ -330,14 +341,19 @@
     return made;
   }
 
-  // Saves from before touching dots connected by themselves catch up once.
+  // Saves catch up once: modules become frames, and (from before touching dots connected by
+  // themselves) touching dots connect.
   function upgradeWorld(world) {
-    if (world.version >= 2) return;
-    autoConnect(world, world.root);
-    Object.keys(world.defs).forEach(function (id) {
-      autoConnect(world, world.defs[id].board);
-    });
-    world.version = 2;
+    if (world.version >= 3) return;
+    refitWorld(world);
+    if (world.version < 2) {
+      autoConnect(world, world.root);
+      Object.keys(world.defs).forEach(function (id) {
+        autoConnect(world, world.defs[id].board);
+      });
+    }
+    world.version = 3;
+    invalidate();
   }
 
   function removeMachines(board, ids) {
@@ -482,8 +498,21 @@
     }, inBoard(world.root));
   }
 
-  // ---------- Compressing into a module ----------
+  // ---------- Framing into a module ----------
 
+  function unionRect(a, b) {
+    if (!a) return { x: b.x, y: b.y, w: b.w, h: b.h };
+    var x = Math.min(a.x, b.x);
+    var y = Math.min(a.y, b.y);
+    return {
+      x: x,
+      y: y,
+      w: Math.max(a.x + a.w, b.x + b.w) - x,
+      h: Math.max(a.y + a.h, b.y + b.h) - y,
+    };
+  }
+
+  // A frame is a rectangle, so whatever else it covers comes along. The Goal never does.
   function compressCheck(world, board, ids) {
     var ix = indexBoard(board);
     var kept = ids.filter(function (id) {
@@ -492,17 +521,197 @@
     });
     if (!kept.length) return { ok: false, reason: "Select at least one machine." };
     var set = new Set(kept);
-    var roots = kept.filter(function (id) {
+    var rect = null;
+    kept.forEach(function (id) {
+      rect = unionRect(rect, machineRect(world, ix.byId.get(id)));
+    });
+    var goalCovered = false;
+    var grew = true;
+    function take(m) {
+      if (set.has(m.id) || m.type === "in" || m.type === "out") return;
+      var r = machineRect(world, m);
+      if (!rectsOverlap(rect, r)) return;
+      if (isFixed(m)) {
+        goalCovered = true;
+        return;
+      }
+      set.add(m.id);
+      rect = unionRect(rect, r);
+      grew = true;
+    }
+    while (grew) {
+      grew = false;
+      board.machines.forEach(take);
+    }
+    if (goalCovered) return { ok: false, rect: rect, reason: "The Goal stays outside a frame." };
+    var all = Array.from(set);
+    var roots = all.filter(function (id) {
       var l = ix.out.get(id);
       return !l || !set.has(l.to);
     });
     if (roots.length > 1) {
       return {
         ok: false,
-        reason: "The selection has " + roots.length + " ends, and a module has one output.",
+        rect: rect,
+        reason: "This frame has " + roots.length + " ends, and a module exports only one.",
       };
     }
-    return { ok: true, ids: kept, root: roots[0] };
+    return { ok: true, ids: all, root: roots[0], rect: rect };
+  }
+
+  // Puts the machines into a definition without moving them on the board: the module stands exactly
+  // around them, and its dots sit on the frame in the rows of what they connect to.
+  function fitDef(world, def) {
+    var ix = indexBoard(def.board);
+    var rect = null;
+    var members = def.board.machines.filter(function (m) {
+      return m.type !== "in" && m.type !== "out";
+    });
+    members.forEach(function (m) {
+      rect = unionRect(rect, machineRect(world, m));
+    });
+    var dx = rect ? -rect.x : 0;
+    var dy = rect ? -rect.y : 0;
+    members.forEach(function (m) {
+      m.x += dx;
+      m.y += dy;
+    });
+    def.w = rect ? rect.w : def.w || 3;
+    def.h = rect ? rect.h : def.h || 3;
+
+    var used = new Set();
+    function freeRow(wanted) {
+      var row = Math.max(0, wanted);
+      for (var step = 0; ; step++) {
+        var below = row + step;
+        if (!used.has(below)) return below;
+        var above = row - step;
+        if (above >= 0 && !used.has(above)) return above;
+      }
+    }
+    def.inRows = def.inputPads.map(function (padId) {
+      var pad = ix.byId.get(padId);
+      var link = ix.out.get(padId);
+      var target = link ? ix.byId.get(link.to) : null;
+      var wanted =
+        target && target.type !== "out" ? target.y + inputRow(world, target, link.port) : pad.y;
+      var row = freeRow(wanted);
+      used.add(row);
+      pad.x = 0;
+      pad.y = row;
+      def.h = Math.max(def.h, row + 1);
+      return row;
+    });
+    var outPad = ix.byId.get(def.outPad);
+    var last = ix.into.get(def.outPad + ":0");
+    var from = last ? ix.byId.get(last.from) : null;
+    def.outRow = Math.max(0, from ? from.y + outputRow(world, from) : outPad.y);
+    outPad.x = def.w;
+    outPad.y = def.outRow;
+    def.h = Math.max(def.h, def.outRow + 1);
+    return { dx: dx, dy: dy };
+  }
+
+  function allBoards(world) {
+    return [world.root].concat(
+      Object.keys(world.defs).map(function (id) {
+        return world.defs[id].board;
+      })
+    );
+  }
+
+  // A frame that stands on something moves down until it is free. Machines stay where they are, and
+  // of two frames the later one moves.
+  function separate(world, board) {
+    var later = new Set();
+    board.machines.forEach(function (m) {
+      if (m.type === "module") later.add(m.id);
+    });
+    board.machines.forEach(function (m) {
+      if (m.type !== "module") return;
+      m.y += findFreeOffset(world, board, [machineRect(world, m)], later);
+      later.delete(m.id);
+    });
+  }
+
+  // After any edit: every definition stands exactly around its machines again. A machine moved past
+  // the top or the left edge moves the frame instead, so nothing jumps on the screen.
+  function refitWorld(world) {
+    var done = new Set();
+    function visit(defId) {
+      if (done.has(defId)) return;
+      done.add(defId);
+      var def = world.defs[defId];
+      def.board.machines.forEach(function (m) {
+        if (m.type === "module") visit(m.defId);
+      });
+      separate(world, def.board);
+      var shift = fitDef(world, def);
+      if (!shift.dx && !shift.dy) return;
+      allBoards(world).forEach(function (b) {
+        b.machines.forEach(function (m) {
+          if (m.type !== "module" || m.defId !== defId) return;
+          m.x -= shift.dx;
+          m.y -= shift.dy;
+        });
+      });
+    }
+    Object.keys(world.defs).forEach(visit);
+    separate(world, world.root);
+  }
+
+  // Takes the frame away: the machines stay where they are, connected as they were.
+  function unframe(world, board, instId) {
+    var ix = indexBoard(board);
+    var inst = ix.byId.get(instId);
+    if (!inst || inst.type !== "module") return null;
+    var def = world.defs[inst.defId];
+    var inner = indexBoard(def.board);
+    var map = new Map();
+    def.board.machines.forEach(function (c) {
+      if (c.type === "in" || c.type === "out") return;
+      var m = makeMachine(world, {
+        type: c.type,
+        x: inst.x + c.x,
+        y: inst.y + c.y,
+        color: c.color,
+        half: c.half,
+        pos: c.pos,
+        dir: c.dir,
+        defId: c.defId,
+      });
+      board.machines.push(m);
+      map.set(c.id, m.id);
+    });
+    var links = [];
+    def.board.links.forEach(function (l) {
+      if (map.has(l.from) && map.has(l.to)) {
+        links.push({ from: map.get(l.from), to: map.get(l.to), port: l.port });
+      }
+    });
+    def.inputPads.forEach(function (padId, port) {
+      var inside = inner.out.get(padId);
+      var outside = ix.into.get(inst.id + ":" + port);
+      if (inside && outside && map.has(inside.to)) {
+        links.push({ from: outside.from, to: map.get(inside.to), port: inside.port });
+      }
+    });
+    var last = inner.into.get(def.outPad + ":0");
+    var after = ix.out.get(inst.id);
+    if (last && after && map.has(last.from)) {
+      links.push({ from: map.get(last.from), to: after.to, port: after.port });
+    }
+    board.machines = board.machines.filter(function (m) {
+      return m.id !== inst.id;
+    });
+    board.links = board.links.filter(function (l) {
+      return l.from !== inst.id && l.to !== inst.id;
+    });
+    links.forEach(function (l) {
+      board.links.push({ id: world.nextId++, from: l.from, to: l.to, port: l.port });
+    });
+    invalidate();
+    return { ids: Array.from(map.values()) };
   }
 
   function compress(world, board, ids) {
@@ -514,14 +723,6 @@
       return ix.byId.get(id);
     });
     var root = ix.byId.get(check.root);
-    var minX = Infinity;
-    var minY = Infinity;
-    var maxX = -Infinity;
-    members.forEach(function (m) {
-      minX = Math.min(minX, m.x);
-      minY = Math.min(minY, m.y);
-      maxX = Math.max(maxX, m.x + machineSize(world, m).w);
-    });
 
     var inputs = [];
     members.forEach(function (m) {
@@ -537,9 +738,6 @@
     });
 
     var outLink = ix.out.get(root.id) || null;
-    var rootOutRow = root.y - minY + outputRow(world, root);
-    var rootX = root.x;
-    var rootY = root.y;
     var number = world.nextModule++;
     var def = {
       id: "m" + number,
@@ -560,27 +758,29 @@
       return !set.has(m.id);
     });
     members.forEach(function (m) {
-      m.x -= minX;
-      m.y -= minY;
       def.board.machines.push(m);
     });
 
     inputs.forEach(function (inp, i) {
-      var pad = makeMachine(world, { type: "in", index: i, x: -6, y: i * 4 });
+      var pad = makeMachine(world, { type: "in", index: i, x: 0, y: inp.y });
       def.board.machines.push(pad);
       def.inputPads.push(pad.id);
       def.board.links.push({ id: world.nextId++, from: pad.id, to: inp.m.id, port: inp.port });
     });
-    var outPad = makeMachine(world, { type: "out", x: maxX - minX + 3, y: rootOutRow - 1 });
+    var outPad = makeMachine(world, { type: "out", x: 0, y: 0 });
     def.board.machines.push(outPad);
     def.outPad = outPad.id;
     def.board.links.push({ id: world.nextId++, from: root.id, to: outPad.id, port: 0 });
     world.defs[def.id] = def;
+    fitDef(world, def);
 
-    // The module takes the spot of the chain's last machine, so the outgoing belt stays as it was.
-    var inst = makeMachine(world, { type: "module", defId: def.id, x: rootX, y: rootY });
-    var size = machineSize(world, inst);
-    inst.y += findFreeOffset(world, board, [{ x: inst.x, y: inst.y, w: size.w, h: size.h }]);
+    // The frame stands exactly around the machines, so nothing moves on the board.
+    var inst = makeMachine(world, {
+      type: "module",
+      defId: def.id,
+      x: check.rect.x,
+      y: check.rect.y,
+    });
     board.machines.push(inst);
     inputs.forEach(function (inp, i) {
       if (inp.ext)
@@ -897,6 +1097,8 @@
     canPlaceDef: canPlaceDef,
     instanceCount: instanceCount,
     compressCheck: compressCheck,
+    refitWorld: refitWorld,
+    unframe: unframe,
     compress: compress,
     copyMachines: copyMachines,
     paste: paste,

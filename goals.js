@@ -67,14 +67,14 @@
       name: "Notched Quarter",
       scale: 2,
       rows: ["11", "12"],
-      hint: "One way: three Blue Bits on a new Yellow Quarter. Drag over the Blue Bit chain and press M to make a module, then place two more from the list below. Any way that makes this block counts.",
+      hint: "One way: three Blue Bits on a new Yellow Quarter. Zoom out and drag a frame around the Blue Bit chain to make it a module, then place two more from the list below. Any way that makes this block counts.",
     },
     {
       id: "little-triangle-8",
       name: "Little Triangle",
       scale: 2,
       rows: ["1111", "1212", "1122", "1222"],
-      hint: "One way: three Notched Quarters on a new Yellow Sheet, with the Notched Quarter as a module. Any way that makes this block counts.",
+      hint: "One way: three Notched Quarters on a new Yellow Sheet, with a frame around the Notched Quarter. Any way that makes this block counts.",
     },
     {
       id: "triangle-and-corners",

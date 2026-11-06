@@ -28,9 +28,13 @@ function builder() {
     row: 0,
     put(type, props) {
       b.actions++;
-      b.row += 4;
-      return G.addMachine(world, b.board, Object.assign({ type, x: b.col || 0, y: b.row }, props))
-        .id;
+      const m = G.addMachine(
+        world,
+        b.board,
+        Object.assign({ type, x: b.col || 0, y: b.row }, props)
+      );
+      b.row += G.machineSize(world, m).h + 1;
+      return m.id;
     },
     link(from, to, port) {
       b.actions++;
@@ -534,20 +538,189 @@ test("a belt pulled off touching dots stays off until one of the buildings arriv
 
 test("an older save connects its touching dots once, on every board", () => {
   const { world, board, put } = touchingWorld();
-  const a = put("source", 0, 0, { color: 1 });
+  put("source", 0, 0, { color: 1 });
   put("cut", 3, 0);
-  const def = G.compress(world, board, [a.id]).def;
-  G.addMachine(world, def.board, { type: "cut", x: 3, y: 0 });
+  const inner = put("source", 20, 0, { color: 2 });
+  const def = G.compress(world, board, [inner.id]).def;
+  const spare = G.addMachine(world, def.board, { type: "source", color: 2, x: 0, y: 10 });
+  const next = G.addMachine(world, def.board, { type: "cut", x: 3, y: 10 });
   world.version = 1;
   board.links = [];
   G.upgradeWorld(world);
-  assert.strictEqual(world.version, 2);
+  assert.strictEqual(world.version, 3);
   assert.strictEqual(board.links.length, 1);
-  assert.ok(def.board.links.some((l) => l.from === a.id));
+  assert.ok(def.board.links.some((l) => l.from === spare.id && l.to === next.id));
 
   G.disconnect(board, board.links[0].id);
   G.upgradeWorld(world);
   assert.strictEqual(board.links.length, 0);
+});
+
+function touchingChain(put, x, y) {
+  const source = put("source", x, y, { color: 1 });
+  const cut = put("cut", x + 3, y, { half: "L" });
+  const last = put("cut", x + 6, y, { half: "T" });
+  return [source.id, cut.id, last.id];
+}
+
+test("a frame stands exactly around its machines, and nothing moves on the board", () => {
+  const { world, board, put } = touchingWorld();
+  const ids = touchingChain(put, 10, 5);
+  G.autoConnect(world, board);
+  const r = G.compress(world, board, ids);
+  assert.deepStrictEqual(G.machineRect(world, r.machine), { x: 10, y: 5, w: 9, h: 3 });
+  const inner = r.def.board.machines.filter((m) => m.type !== "in" && m.type !== "out");
+  assert.deepStrictEqual(
+    inner.map((m) => [r.machine.x + m.x, r.machine.y + m.y]),
+    [
+      [10, 5],
+      [13, 5],
+      [16, 5],
+    ]
+  );
+  assert.strictEqual(r.def.outRow, 1);
+  assert.deepStrictEqual(r.def.inRows, []);
+});
+
+test("a frame's dots sit in the rows of what they connect to, each in its own row", () => {
+  const { world, board, put } = touchingWorld();
+  const stack = put("stack", 4, 2);
+  const single = G.compress(world, board, [stack.id]);
+  assert.deepStrictEqual(single.def.inRows, [0, 2]);
+  assert.strictEqual(single.def.outRow, 1);
+
+  const other = touchingWorld();
+  const cut = other.put("cut", 0, 0);
+  const late = other.put("stack", 6, -1);
+  G.connect(other.world, other.board, cut.id, late.id, 0);
+  const both = G.compress(other.world, other.board, [cut.id, late.id]);
+  assert.strictEqual(both.def.inRows.length, 2);
+  assert.notStrictEqual(both.def.inRows[0], both.def.inRows[1]);
+});
+
+test("a frame takes along whatever it covers, but never the Goal", () => {
+  const { world, board, put } = touchingWorld();
+  const a = put("source", 0, 0, { color: 1 });
+  const c = put("cut", 0, 8);
+  const between = put("cut", 2, 4);
+  G.connect(world, board, a.id, between.id, 0);
+  G.connect(world, board, between.id, c.id, 0);
+  const check = G.compressCheck(world, board, [a.id, c.id]);
+  assert.ok(check.ok, check.reason);
+  assert.strictEqual(check.ids.length, 3);
+
+  const near = touchingWorld();
+  const p = near.put("source", 0, 0, { color: 1 });
+  const q = near.put("cut", 0, 8);
+  G.connect(near.world, near.board, p.id, q.id, 0);
+  near.put("goal", 1, 4);
+  const blocked = G.compressCheck(near.world, near.board, [p.id, q.id]);
+  assert.strictEqual(blocked.ok, false);
+  assert.ok(blocked.reason.indexOf("Goal") >= 0);
+});
+
+test("copies of a frame share one definition and each takes its real size", () => {
+  const { world, board, put } = touchingWorld();
+  const ids = touchingChain(put, 0, 0);
+  G.autoConnect(world, board);
+  const r = G.compress(world, board, ids);
+  const clip = G.copyMachines(world, board, [r.machine.id]);
+  const pasted = G.paste(world, board, clip, 0, 0, null);
+  const copy = board.machines.find((m) => m.id === pasted.ids[0]);
+  assert.strictEqual(copy.defId, r.def.id);
+  assert.deepStrictEqual(G.machineRect(world, copy), { x: 0, y: 3, w: 9, h: 3 });
+  const inner = r.def.board.machines.find((m) => m.type === "source");
+  G.configure(inner, { color: 3 });
+  const evals = G.evalBoard(world, board, []);
+  assert.strictEqual(evals.get(copy.id), evals.get(r.machine.id));
+  assert.strictEqual(G.block(evals.get(copy.id)).cells[0], 3);
+});
+
+test("a machine added inside grows every copy, and the copies stay apart", () => {
+  const { world, board, put } = touchingWorld();
+  const r = G.compress(world, board, [put("source", 0, 0, { color: 1 }).id]);
+  const second = G.paste(world, board, G.copyMachines(world, board, [r.machine.id]), 0, 3, null);
+  const copy = board.machines.find((m) => m.id === second.ids[0]);
+  assert.strictEqual(copy.y, 3);
+  G.addMachine(world, r.def.board, { type: "cut", x: 0, y: 3 });
+  G.refitWorld(world);
+  assert.strictEqual(r.def.h, 6);
+  assert.strictEqual(r.machine.y, 0);
+  assert.strictEqual(copy.y, 6);
+});
+
+test("a machine moved past the frame's top or left edge moves the frame, not the others", () => {
+  const { world, board, put } = touchingWorld();
+  const ids = touchingChain(put, 10, 5);
+  G.autoConnect(world, board);
+  const r = G.compress(world, board, ids);
+  const members = r.def.board.machines.filter((m) => m.type !== "in" && m.type !== "out");
+  const stay = members[2];
+  const absolute = () => [r.machine.x + stay.x, r.machine.y + stay.y];
+  const before = absolute();
+  members[0].x = -4;
+  members[0].y = -2;
+  G.refitWorld(world);
+  assert.deepStrictEqual(absolute(), before);
+  assert.deepStrictEqual(G.machineRect(world, r.machine), { x: 6, y: 3, w: 13, h: 5 });
+});
+
+test("taking a frame away leaves the machines where they are, connected as they were", () => {
+  const b = builder();
+  const red = b.source(3, []);
+  const end = b.over(b.source(1, ["L", "T"]), red, 1, 0);
+  const sink = b.put("goal", {});
+  b.link(end, sink);
+  const inputSource = b.put("source", { color: 2 });
+  const open = b.put("cut", { half: "L" });
+  const closing = b.put("cut", { half: "T" });
+  b.link(open, closing);
+  const chain = b.board.machines.filter((m) => m.type !== "goal").map((m) => m.id);
+  const framed = b.module(
+    chain.filter((id) => id !== inputSource && id !== open && id !== closing)
+  );
+  const places = framed.def.board.machines
+    .filter((m) => m.type !== "in" && m.type !== "out")
+    .map((m) => [framed.machine.x + m.x, framed.machine.y + m.y]);
+  const res = G.unframe(b.world, b.board, framed.machine.id);
+  assert.strictEqual(res.ids.length, 5);
+  const back = b.board.machines.filter((m) => res.ids.indexOf(m.id) >= 0).map((m) => [m.x, m.y]);
+  assert.deepStrictEqual(back, places);
+  assert.ok(!b.board.machines.some((m) => m.id === framed.machine.id));
+  const got = run(b.world, b.board, 3);
+  assert.strictEqual(got[0], cornerBlock());
+  assert.strictEqual(G.chainCount(b.world, b.board, sink), 5);
+
+  const withInput = b.module([open, closing]);
+  b.link(inputSource, withInput.machine.id, 0);
+  const expected = G.evalBoard(b.world, b.board, []).get(withInput.machine.id);
+  const last = G.unframe(b.world, b.board, withInput.machine.id);
+  const evals = G.evalBoard(b.world, b.board, []);
+  assert.ok(last.ids.some((id) => evals.get(id) === expected));
+});
+
+test("an older save: modules become frames, and a frame that no longer fits moves, not the machines", () => {
+  const { world, board, put } = touchingWorld();
+  const ids = touchingChain(put, 0, 0);
+  G.autoConnect(world, board);
+  const r = G.compress(world, board, ids);
+  const neighbour = put("cut", 3, 4);
+  const expected = G.evalBoard(world, board, []).get(r.machine.id);
+  // What an old save looks like: no size, the frame on a small spot, the pads anywhere.
+  delete r.def.w;
+  delete r.def.h;
+  delete r.def.inRows;
+  delete r.def.outRow;
+  r.def.board.machines.find((m) => m.type === "out").x = 30;
+  r.machine.y = 3;
+  world.version = 2;
+  G.upgradeWorld(world);
+  assert.strictEqual(world.version, 3);
+  assert.deepStrictEqual([r.def.w, r.def.h], [9, 3]);
+  assert.deepStrictEqual([neighbour.x, neighbour.y], [3, 4]);
+  assert.ok(G.isFree(world, board, G.machineRect(world, r.machine), new Set([r.machine.id])));
+  G.invalidate();
+  assert.strictEqual(G.evalBoard(world, board, []).get(r.machine.id), expected);
 });
 
 test("a module cannot contain itself, even indirectly", () => {

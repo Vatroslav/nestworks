@@ -1,6 +1,6 @@
 # Nestworks
 
-Cozy tvornička igra u stilu Modulusa: slažeš obojene blokove u lance, gotov lanac sažmeš u modul, a module slažeš u veće module. Stranica igre je `~/github/game-development/igre-i-ideje-za-igre/nestworks.md`.
+Cozy tvornička igra u stilu Modulusa: slažeš obojene blokove u lance, izdaleka uokviriš gotov lanac u modul, a module slažeš u veće module. Stranica igre je `~/github/game-development/igre-i-ideje-za-igre/nestworks.md`.
 
 ## Načela
 
@@ -21,7 +21,7 @@ Ništa se ne dodaje dok Vatra nije odigrao prototip i rekao da je zabavno. Agent
 - **Cut:** zadržava lijevu, desnu, gornju ili donju polovicu. Blok koji je već širok ili visok 2 prolazi neizrezan.
 - **Stack:** gornji ulaz ide preko donjeg. Manji blok se postavlja na jedno od poravnatih mjesta, pa je sve u potencijama dvojke. Kroz prazno polje gornjeg bloka vidi se donji.
 - **Join:** dva bloka jedan do drugog ili jedan iznad drugog, gornji ulaz ide prvi. Svaki dobije mjesto dugo kao duži od njih, pa strane ostaju potencije dvojke, a što manji blok ne popuni ostaje prazno. Rezultat dulji od 16 se ne radi: prvi blok prolazi.
-- **Module:** sažeti lanac s jednim izlazom. Otvoreni ulazi lanca postaju ulazi modula. Svi primjerci dijele jednu definiciju. Modul smije sadržavati module, ali ne i sam sebe.
+- **Module:** okvir oko strojeva koji ostaju gdje jesu. Kad zumiraš van (ispod 18 piksela po polju), povlačenje po ploči crta okvir i pokazuje blok koji izvozi; izdaleka je okvir jedna kutija, a izbliza vidiš strojeve i mijenjaš ih na mjestu. Izvozi samo jedno, pa se okvir s dva kraja ne napravi. Otvoreni ulazi postaju ulazi modula. Okvir je pravokutnik pa uzima sve što pokrije, osim Goala, koji ostaje vani. Svi primjerci dijele jednu definiciju i zauzimaju stvarno mjesto. Modul smije sadržavati module, ali ne i sam sebe. Remove frame vraća strojeve na ploču.
 - **Goal:** jedan, stoji na ploči od početka i ne može se dodati, obrisati ni kopirati. Prima samo traženi blok dok ne primi potreban broj, pa traži idući. Sve ostalo čeka na traci. Nakon zadnjeg cilja prima sve.
 - **Ciljevi su ljestvica:** svaki se nadograđuje na ono što je već na ploči, pa se ništa ne baca.
 - **Traka:** nosi samo ono što njezin stroj sada radi. Izmjena lanca skida stare blokove, pa ništa ne ostaje zaglavljeno pred Goalom.
@@ -40,7 +40,7 @@ Vanilla JS, klasične skripte s globalima, bez build sustava. Igra nema ovisnost
 
 ## Pokretanje
 
-- Igra: `preview_start` s imenom `nestworks` (`serve.py`, lokalni server bez cachea na portu 8797). Radi i otvaranjem `index.html` izravno.
+- Igra: `preview_start` s imenom `nestworks` (`serve.py`, lokalni server bez cachea na portu 8797). U `app.js` je `S.stack` put od glavne ploče kroz okvire u kojima se radi, a `S.views` drži po jedan pogled za svaku otvorenu kopiju. Radi i otvaranjem `index.html` izravno.
 - Testovi: `npm test` u ovom folderu.
 - Lint i format: `npx eslint "**/*.{js,mjs}"` i `npx prettier --write "**/*.{js,mjs,json,css,html,md}"`. Hook `.claude/scripts/format-on-save.sh` ih pokreće nakon svake izmjene, ali samo za fileove ovog repoa.
 

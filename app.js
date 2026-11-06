@@ -10,6 +10,10 @@
   var MAX_ZOOM = 3;
   var SAVE_KEY = "nestworks-save-v2";
   var UNDO_LIMIT = 200;
+  // From this many pixels per tile you are close: frames open and you work on the machines inside.
+  // Below it you are far: a frame is one box, and dragging over the board draws a new frame.
+  var NEAR_P = 18;
+  var MIN_FRAME_DRAG = 6;
 
   // First five colours of the water-sort palette, whose order maximises the spacing of every prefix.
   var COLORS = [null, "#1f5ed9", "#fed454", "#e52300", "#25984d", "#94cdff"];
@@ -45,7 +49,15 @@
   var S = {
     world: null,
     goals: {},
+    camera: { x: 2, y: 0, z: 1 },
+    // Where you are working: the main board, then the frames you are inside of, by the machine that
+    // stands for each frame. The camera and the mouse's rx, ry are in main board tiles; wx, wy are in
+    // the tiles of this board.
     stack: [],
+    // One view per opened copy of a frame: its inputs, its belts and what each of its machines makes.
+    views: new Map(),
+    stamp: 0,
+    frameNo: 0,
     evals: new Map(),
     selection: new Set(),
     tool: null,
@@ -60,7 +72,7 @@
     lastDelivered: new Map(),
     flash: new Map(),
     bestCache: new Map(),
-    mouse: { sx: 0, sy: 0, wx: 0, wy: 0 },
+    mouse: { sx: 0, sy: 0, rx: 0, ry: 0, wx: 0, wy: 0 },
     resetArmed: false,
   };
 
@@ -78,7 +90,110 @@
     return f.defId === null ? S.world.root : S.world.defs[f.defId].board;
   }
   function cam() {
-    return frame().cam;
+    return S.camera;
+  }
+  function isNear() {
+    return TILE * S.camera.z >= NEAR_P;
+  }
+  function offset() {
+    var o = { x: 0, y: 0 };
+    S.stack.forEach(function (f) {
+      if (f.m) {
+        o.x += f.m.x;
+        o.y += f.m.y;
+      }
+    });
+    return o;
+  }
+
+  function ensureView(key, defId, board, ctx) {
+    var v = S.views.get(key);
+    if (!v) {
+      v = { key: key, defId: defId, sim: G.createSim(), evals: new Map(), stamp: -1, seen: 0 };
+      S.views.set(key, v);
+    }
+    v.board = board;
+    v.ctx = ctx;
+    if (v.stamp !== S.stamp) {
+      G.syncSim(v.sim, S.world, board, ctx);
+      v.evals = G.evalBoard(S.world, board, ctx);
+      v.stamp = S.stamp;
+    }
+    return v;
+  }
+
+  function rootView() {
+    return ensureView("", null, S.world.root, []);
+  }
+
+  function childView(parent, m) {
+    var key = parent.key + "/" + m.id;
+    var known = S.views.get(key);
+    if (known && known.stamp === S.stamp) return known;
+    var ctx = G.inputsFor(S.world, parent.board, m.id, parent.evals);
+    return ensureView(key, m.defId, S.world.defs[m.defId].board, ctx);
+  }
+
+  function currentView() {
+    var v = rootView();
+    S.stack.forEach(function (f) {
+      if (f.m) v = childView(v, f.m);
+    });
+    return v;
+  }
+
+  // Which frames the pointer is inside of. Far away there is only the main board.
+  function locate(rx, ry) {
+    var path = [];
+    if (!isNear()) return path;
+    var b = S.world.root;
+    var ox = 0;
+    var oy = 0;
+    for (;;) {
+      var inst = frameAt(b, rx - ox, ry - oy);
+      if (!inst) return path;
+      path.push(inst);
+      ox += inst.x;
+      oy += inst.y;
+      b = S.world.defs[inst.defId].board;
+    }
+  }
+
+  function frameAt(b, x, y) {
+    for (var i = b.machines.length - 1; i >= 0; i--) {
+      var m = b.machines[i];
+      if (m.type !== "module") continue;
+      var r = G.machineRect(S.world, m);
+      if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return m;
+    }
+    return null;
+  }
+
+  function sameContext(path) {
+    if (path.length !== S.stack.length - 1) return false;
+    return path.every(function (m, i) {
+      return S.stack[i + 1].m === m;
+    });
+  }
+
+  // Moving to another board drops the selection, because a selection belongs to one board.
+  function setContext(path) {
+    if (sameContext(path)) return;
+    S.stack = [{ defId: null, m: null }].concat(
+      path.map(function (m) {
+        return { defId: m.defId, m: m };
+      })
+    );
+    S.selection.clear();
+    S.evals = currentView().evals;
+    localMouse();
+    renderCrumbs();
+    renderPalette();
+    renderInspector();
+  }
+
+  function contextAtMouse() {
+    setContext(locate(S.mouse.rx, S.mouse.ry));
   }
   function byId(id) {
     return board().machines.find(function (m) {
@@ -94,10 +209,13 @@
   }
 
   function structureChanged() {
+    G.refitWorld(S.world);
     G.invalidate();
-    var f = frame();
-    G.syncSim(f.sim, S.world, board(), f.ctx);
-    S.evals = G.evalBoard(S.world, board(), f.ctx);
+    S.stamp++;
+    S.views.forEach(function (v, key) {
+      if (v.seen < S.frameNo - 600) S.views.delete(key);
+    });
+    S.evals = currentView().evals;
     S.bestCache.clear();
     S.selection.forEach(function (id) {
       if (!byId(id)) S.selection.delete(id);
@@ -122,11 +240,9 @@
 
   function restore(json) {
     S.world = JSON.parse(json);
-    // The screen falls back to the deepest level that still exists.
-    while (S.stack.length > 1 && !S.world.defs[frame().defId]) S.stack.pop();
-    S.stack.forEach(function (f) {
-      f.sim = G.createSim();
-    });
+    S.views.clear();
+    S.selection.clear();
+    S.stack = [{ defId: null, m: null }];
     structureChanged();
   }
 
@@ -150,7 +266,7 @@
           world: S.world,
           goals: S.goals,
           tickMs: S.tickMs,
-          cam: S.stack[0].cam,
+          cam: S.camera,
           seenHelp: true,
         })
       );
@@ -179,7 +295,9 @@
     S.selection.clear();
     S.tool = null;
     S.lastDelivered.clear();
-    S.stack = [{ defId: null, ctx: [], cam: { x: 2, y: 0, z: 1 }, sim: G.createSim() }];
+    S.views.clear();
+    S.camera = { x: 2, y: 0, z: 1 };
+    S.stack = [{ defId: null, m: null }];
   }
 
   // ---------- Coordinates ----------
@@ -254,7 +372,11 @@
   // ---------- Hit tests ----------
 
   function machineAt(wx, wy) {
-    var ms = board().machines;
+    return machineOn(board(), wx, wy);
+  }
+
+  function machineOn(b, wx, wy) {
+    var ms = b.machines;
     for (var i = ms.length - 1; i >= 0; i--) {
       var r = G.machineRect(S.world, ms[i]);
       if (wx >= r.x && wx < r.x + r.w && wy >= r.y && wy < r.y + r.h) return ms[i];
@@ -263,7 +385,11 @@
   }
 
   function portAt(wx, wy) {
-    var ms = board().machines;
+    return portOn(board(), wx, wy);
+  }
+
+  function portOn(b, wx, wy) {
+    var ms = b.machines;
     var limit = 0.55;
     for (var i = ms.length - 1; i >= 0; i--) {
       var m = ms[i];
@@ -284,7 +410,7 @@
 
   function linkAt(wx, wy) {
     var found = null;
-    frame().sim.belts.forEach(function (belt) {
+    currentView().sim.belts.forEach(function (belt) {
       if (found || belt.touching) return;
       for (var i = 0; i < belt.path.length; i++) {
         var t = belt.path[i];
@@ -300,6 +426,7 @@
   // ---------- Drawing ----------
 
   function draw() {
+    S.frameNo++;
     var c = cam();
     var P = TILE * c.z;
     var camX = c.x;
@@ -312,8 +439,9 @@
     }
     var left = toWorld(0, 0);
     var right = toWorld(W, H);
-    var sim = frame().sim;
     var world = S.world;
+    var near = isNear();
+    var here = offset();
 
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.fillStyle = "#1d2027";
@@ -335,72 +463,118 @@
       }
     }
 
-    // Belts.
-    var ix = sim.ix;
     var pulledOff = pulledOffLink();
+    var blockT = Math.min(1, S.acc / S.tickMs);
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    sim.belts.forEach(function (belt) {
-      if (belt.link.id === pulledOff || belt.touching) return;
-      var from = ix.byId.get(belt.link.from);
-      var to = ix.byId.get(belt.link.to);
-      var fr = G.machineRect(world, from);
-      var tr = G.machineRect(world, to);
-      var startY = fr.y + G.outputRow(world, from) + 0.5;
-      var endY = tr.y + G.inputRow(world, to, belt.link.port) + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(px(fr.x + fr.w), py(startY));
-      belt.path.forEach(function (t) {
-        ctx.lineTo(px(t.x + 0.5), py(t.y + 0.5));
-      });
-      ctx.lineTo(px(tr.x), py(endY));
-      ctx.strokeStyle = "#3b404d";
-      ctx.lineWidth = Math.max(2, P * 0.62);
-      ctx.stroke();
-    });
 
-    // Blocks on belts.
-    if (P >= 8) {
-      var t = Math.min(1, S.acc / S.tickMs);
-      sim.belts.forEach(function (belt) {
+    // One board, and inside it every open frame with its own board.
+    function drawBoard(view, ox, oy) {
+      view.seen = S.frameNo;
+      var ix = view.sim.ix;
+
+      // Belts.
+      view.sim.belts.forEach(function (belt) {
         if (belt.link.id === pulledOff || belt.touching) return;
         var from = ix.byId.get(belt.link.from);
+        var to = ix.byId.get(belt.link.to);
         var fr = G.machineRect(world, from);
+        var tr = G.machineRect(world, to);
         var startY = fr.y + G.outputRow(world, from) + 0.5;
-        for (var i = 0; i < belt.items.length; i++) {
-          var id = belt.items[i];
-          if (!id) continue;
-          var here = belt.path[i];
-          var hx2 = here.x + 0.5;
-          var hy2 = here.y + 0.5;
-          if (belt.moved[i]) {
-            var prevX = i > 0 ? belt.path[i - 1].x + 0.5 : fr.x + fr.w;
-            var prevY = i > 0 ? belt.path[i - 1].y + 0.5 : startY;
-            hx2 = prevX + (hx2 - prevX) * t;
-            hy2 = prevY + (hy2 - prevY) * t;
+        var endY = tr.y + G.inputRow(world, to, belt.link.port) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(px(ox + fr.x + fr.w), py(oy + startY));
+        belt.path.forEach(function (t) {
+          ctx.lineTo(px(ox + t.x + 0.5), py(oy + t.y + 0.5));
+        });
+        ctx.lineTo(px(ox + tr.x), py(oy + endY));
+        ctx.strokeStyle = "#3b404d";
+        ctx.lineWidth = Math.max(2, P * 0.62);
+        ctx.stroke();
+      });
+
+      // Blocks on belts.
+      if (P >= 8) {
+        view.sim.belts.forEach(function (belt) {
+          if (belt.link.id === pulledOff || belt.touching) return;
+          var from = ix.byId.get(belt.link.from);
+          var fr = G.machineRect(world, from);
+          var startY = fr.y + G.outputRow(world, from) + 0.5;
+          for (var i = 0; i < belt.items.length; i++) {
+            var id = belt.items[i];
+            if (!id) continue;
+            var tile = belt.path[i];
+            var hx2 = tile.x + 0.5;
+            var hy2 = tile.y + 0.5;
+            if (belt.moved[i]) {
+              var prevX = i > 0 ? belt.path[i - 1].x + 0.5 : fr.x + fr.w;
+              var prevY = i > 0 ? belt.path[i - 1].y + 0.5 : startY;
+              hx2 = prevX + (hx2 - prevX) * blockT;
+              hy2 = prevY + (hy2 - prevY) * blockT;
+            }
+            hx2 += ox;
+            hy2 += oy;
+            if (hx2 < left.x - 1 || hx2 > right.x + 1 || hy2 < left.y - 1 || hy2 > right.y + 1)
+              continue;
+            drawBlock(ctx, id, px(hx2), py(hy2), P * 0.72);
           }
-          if (hx2 < left.x - 1 || hx2 > right.x + 1 || hy2 < left.y - 1 || hy2 > right.y + 1)
-            continue;
-          drawBlock(ctx, id, px(hx2), py(hy2), P * 0.72);
+        });
+      }
+
+      // Buildings.
+      view.board.machines.forEach(function (m) {
+        if (m.type === "in" || m.type === "out") return;
+        var r = G.machineRect(world, m);
+        var rx = ox + r.x;
+        var ry = oy + r.y;
+        if (rx > right.x || rx + r.w < left.x || ry > right.y || ry + r.h < left.y) return;
+        if (m.type === "module" && near) {
+          drawOpenFrame(view, m, r, rx, ry);
+        } else {
+          drawMachine(m, r, px(rx), py(ry), r.w * P, r.h * P, P, view.evals);
         }
       });
     }
 
-    // Buildings.
-    board().machines.forEach(function (m) {
-      var r = G.machineRect(world, m);
-      if (r.x > right.x || r.x + r.w < left.x || r.y > right.y || r.y + r.h < left.y) return;
-      drawMachine(m, r, px(r.x), py(r.y), r.w * P, r.h * P, P);
-    });
+    function drawOpenFrame(view, m, r, rx, ry) {
+      var x = px(rx);
+      var y = py(ry);
+      var w = r.w * P;
+      var h = r.h * P;
+      var product = view.evals.get(m.id) || 0;
+      var def = world.defs[m.defId];
+      var pad = 4 + 3 * frameDepth(def);
+      ctx.fillStyle = "rgba(47,83,84,0.3)";
+      roundRect(x - pad, y - pad, w + 2 * pad, h + 2 * pad, 8);
+      ctx.fill();
+      ctx.lineWidth = S.selection.has(m.id) ? 2.5 : 1.5;
+      ctx.strokeStyle = S.selection.has(m.id) ? "#f0d68a" : "rgba(148,205,255,0.4)";
+      ctx.stroke();
+      drawBoard(childView(view, m), rx, ry);
+
+      // What it exports, above the frame's top edge and above the captions of the frames inside it.
+      var captionY = y - pad - 2 - 18 * framesAtTop(def);
+      ctx.fillStyle = "#94cdff";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.fillText(frameCaption(m), x, captionY, Math.max(w - 24, 40));
+      if (product) drawBlock(ctx, product, x + w - 8, captionY - 8, 16);
+      drawDots(m, x, y, w, P);
+    }
+
+    drawBoard(rootView(), 0, 0);
 
     // Tool ghost.
     if (S.tool && !S.drag) {
       var ghost = toolRect();
-      var free = G.isFree(world, board(), ghost);
+      var free =
+        G.isFree(world, board(), ghost) &&
+        (S.tool.type !== "module" || G.canPlaceDef(world, frame().defId, S.tool.defId));
       ctx.fillStyle = free ? "rgba(240,214,138,0.22)" : "rgba(229,35,0,0.28)";
       ctx.strokeStyle = free ? "#f0d68a" : "#e52300";
       ctx.lineWidth = 2;
-      roundRect(px(ghost.x), py(ghost.y), ghost.w * P, ghost.h * P, 6);
+      roundRect(px(here.x + ghost.x), py(here.y + ghost.y), ghost.w * P, ghost.h * P, 6);
       ctx.fill();
       ctx.stroke();
     }
@@ -418,13 +592,13 @@
       ctx.lineWidth = Math.max(2, P * 0.14);
       ctx.setLineDash([P * 0.3, P * 0.25]);
       ctx.beginPath();
-      ctx.moveTo(px(ax), py(ay));
+      ctx.moveTo(px(here.x + ax), py(here.y + ay));
       ctx.lineTo(S.mouse.sx, S.mouse.sy);
       ctx.stroke();
       ctx.setLineDash([]);
     }
 
-    // Selection box.
+    // Selection box, and far away the frame it would make.
     if (S.drag && S.drag.kind === "box") {
       ctx.fillStyle = "rgba(148,205,255,0.14)";
       ctx.strokeStyle = "#94cdff";
@@ -435,6 +609,52 @@
       var bh = Math.abs(S.mouse.sy - S.drag.sy);
       ctx.fillRect(bx, by, bw, bh);
       ctx.strokeRect(bx, by, bw, bh);
+      if (S.drag.framing && S.drag.check) drawFramePreview(S.drag.check, px, py, P);
+    }
+  }
+
+  function frameDepth(def) {
+    return def.board.machines.reduce(function (depth, m) {
+      return m.type === "module" ? Math.max(depth, 1 + frameDepth(S.world.defs[m.defId])) : depth;
+    }, 0);
+  }
+
+  function framesAtTop(def) {
+    return def.board.machines.reduce(function (count, m) {
+      if (m.type !== "module" || m.y !== 0) return count;
+      return Math.max(count, 1 + framesAtTop(S.world.defs[m.defId]));
+    }, 0);
+  }
+
+  function frameCaption(m) {
+    var def = S.world.defs[m.defId];
+    return def.name + " · " + machineWord(G.boardCount(S.world, def.board));
+  }
+
+  function drawFramePreview(check, px, py, P) {
+    var color = check.ok ? "#f0d68a" : "#e52300";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+    ctx.font = "13px system-ui, sans-serif";
+    if (check.rect) {
+      var x = px(check.rect.x);
+      var y = py(check.rect.y);
+      var w = check.rect.w * P;
+      var h = check.rect.h * P;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(x - 2, y - 2, w + 4, h + 4);
+      ctx.setLineDash([]);
+      var product = check.ok ? S.evals.get(check.root) || 0 : 0;
+      if (product) {
+        ctx.fillStyle = "rgba(29,32,39,0.75)";
+        ctx.fillRect(x, y, w, h);
+        drawBlock(ctx, product, x + w / 2, y + h / 2, Math.min(w, h) * 0.8);
+      }
+      ctx.fillStyle = color;
+      var text = check.ok ? (product ? "Exports this" : "Exports once its inputs arrive") : null;
+      ctx.fillText(text || check.reason, x, y - 6);
     }
   }
 
@@ -455,13 +675,13 @@
   }
 
   // What a building shows: the block it makes. The Goal shows the block it is asking for.
-  function shownBlock(m) {
-    if (m.type !== "goal") return S.evals.get(m.id) || 0;
+  function shownBlock(m, evals) {
+    if (m.type !== "goal") return evals.get(m.id) || 0;
     var next = nextGoal();
     return next ? next.block : S.lastDelivered.get(m.id) || 0;
   }
 
-  function drawMachine(m, r, x, y, w, h, P) {
+  function drawMachine(m, r, x, y, w, h, P, evals) {
     var selected = S.selection.has(m.id);
     var flash = S.flash.get(m.id) || 0;
     ctx.fillStyle = TYPE_FILL[m.type];
@@ -472,11 +692,12 @@
     if (flash > 0) ctx.lineWidth = 3;
     ctx.stroke();
 
-    var product = shownBlock(m);
+    var product = shownBlock(m, evals);
+    var closed = m.type === "module";
     var cx = x + w / 2;
-    var cy = y + h / 2 + P * 0.2;
+    var cy = closed ? y + h / 2 : y + h / 2 + P * 0.2;
     if (product) {
-      drawBlock(ctx, product, cx, cy, P * 1.9);
+      drawBlock(ctx, product, cx, cy, closed ? Math.min(w, h) * 0.8 : P * 1.9);
     } else {
       ctx.strokeStyle = "rgba(255,255,255,0.2)";
       ctx.lineWidth = 1;
@@ -503,22 +724,24 @@
         drawHalfGlyph(x + w - P * 0.5, y + P * 0.12, P * 0.36, m.half);
       }
       if (m.type === "join") drawJoinGlyph(x + w - P * 0.5, y + P * 0.12, P * 0.36, m.dir);
-      if (m.type === "module") {
-        ctx.fillStyle = "rgba(255,255,255,0.75)";
-        ctx.textBaseline = "bottom";
-        ctx.fillText(
-          String(G.boardCount(S.world, S.world.defs[m.defId].board)),
-          x + w - P * 0.12,
-          y + h - P * 0.04
-        );
-      }
       if (m.type === "goal" && nextGoal()) {
         ctx.fillStyle = "rgba(255,255,255,0.85)";
         ctx.fillText(goalCount(nextGoal()) + "/" + nextGoal().need, x + w - P * 0.12, y + P * 0.08);
       }
     }
 
-    // Dots.
+    if (closed && w > 40) {
+      ctx.fillStyle = "#e6e3da";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.font = "11px system-ui, sans-serif";
+      ctx.fillText(frameCaption(m), x + 4, y + 3, w - 8);
+    }
+
+    drawDots(m, x, y, w, P);
+  }
+
+  function drawDots(m, x, y, w, P) {
     var dot = Math.max(2.5, P * 0.17);
     var linking = S.drag && S.drag.kind === "link";
     var hp = S.hoverPort && S.hoverPort.m.id === m.id ? S.hoverPort : null;
@@ -582,22 +805,17 @@
 
   // ---------- Tools ----------
 
-  function toolInputs(tool) {
-    return tool.type === "module"
-      ? S.world.defs[tool.defId].inputPads.length
-      : tool.type === "stack" || tool.type === "join"
-        ? 2
-        : 1;
-  }
-
   function toolRect() {
-    var h = Math.max(3, 2 * toolInputs(S.tool) - 1);
-    return {
-      x: Math.floor(S.mouse.wx - 1),
-      y: Math.floor(S.mouse.wy - (h - 1) / 2),
-      w: 3,
-      h: h,
-    };
+    if (S.tool.type === "module") {
+      var def = S.world.defs[S.tool.defId];
+      return {
+        x: Math.floor(S.mouse.wx - def.w / 2),
+        y: Math.floor(S.mouse.wy - def.h / 2),
+        w: def.w,
+        h: def.h,
+      };
+    }
+    return { x: Math.floor(S.mouse.wx - 1), y: Math.floor(S.mouse.wy - 1), w: 3, h: 3 };
   }
 
   function setTool(tool) {
@@ -613,6 +831,10 @@
 
   function placeTool() {
     var r = toolRect();
+    if (S.tool.type === "module" && !G.canPlaceDef(S.world, frame().defId, S.tool.defId)) {
+      toast("A module cannot go inside itself.");
+      return;
+    }
     if (!G.isFree(S.world, board(), r)) return;
     edit(function () {
       var props = Object.assign({}, S.tool, { x: r.x, y: r.y });
@@ -636,18 +858,20 @@
     });
   }
 
-  function compressSelection() {
-    var check = G.compressCheck(S.world, board(), selectedIds());
-    if (!check.ok) {
-      toast(check.reason);
-      return;
-    }
+  function makeFrame(check) {
     edit(function () {
-      var r = G.compress(S.world, board(), selectedIds());
+      var r = G.compress(S.world, board(), check.ids);
       G.autoConnect(S.world, board(), [r.machine.id]);
       S.selection.clear();
       S.selection.add(r.machine.id);
       toast(r.def.name + ": " + machineWord(G.boardCount(S.world, r.def.board)));
+    });
+  }
+
+  function removeFrame(m) {
+    edit(function () {
+      var res = G.unframe(S.world, board(), m.id);
+      S.selection = new Set(res.ids);
     });
   }
 
@@ -661,6 +885,7 @@
 
   function pasteClip() {
     if (!S.clip) return;
+    contextAtMouse();
     edit(function () {
       var at = { x: Math.floor(S.mouse.wx), y: Math.floor(S.mouse.wy) };
       var res = G.paste(S.world, board(), S.clip, at.x, at.y, frame().defId);
@@ -671,48 +896,6 @@
       G.autoConnect(S.world, board(), res.ids);
       S.selection = new Set(res.ids);
     });
-  }
-
-  function enterModule(m) {
-    var inputs = G.inputsFor(S.world, board(), m.id, S.evals);
-    S.selection.clear();
-    S.tool = null;
-    S.stack.push({
-      defId: m.defId,
-      ctx: inputs,
-      cam: fitCamera(S.world.defs[m.defId].board),
-      sim: G.createSim(),
-    });
-    structureChanged();
-  }
-
-  function exitTo(level) {
-    if (level < 0 || level >= S.stack.length - 1) return;
-    S.stack.length = level + 1;
-    S.selection.clear();
-    S.tool = null;
-    structureChanged();
-  }
-
-  function fitCamera(b) {
-    var minX = Infinity;
-    var minY = Infinity;
-    var maxX = -Infinity;
-    var maxY = -Infinity;
-    b.machines.forEach(function (m) {
-      var r = G.machineRect(S.world, m);
-      minX = Math.min(minX, r.x);
-      minY = Math.min(minY, r.y);
-      maxX = Math.max(maxX, r.x + r.w);
-      maxY = Math.max(maxY, r.y + r.h);
-    });
-    if (!b.machines.length) return { x: 0, y: 0, z: 1 };
-    var z = Math.min(
-      1,
-      (W - 500) / (TILE * (maxX - minX + 4)),
-      (H - 200) / (TILE * (maxY - minY + 4))
-    );
-    return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, z: Math.max(MIN_ZOOM, z) };
   }
 
   function samePort(a, b) {
@@ -834,9 +1017,16 @@
   function updateMouse(e) {
     S.mouse.sx = e.clientX;
     S.mouse.sy = e.clientY;
-    var w = toWorld(e.clientX, e.clientY);
-    S.mouse.wx = w.x;
-    S.mouse.wy = w.y;
+    localMouse();
+  }
+
+  function localMouse() {
+    var w = toWorld(S.mouse.sx, S.mouse.sy);
+    var o = offset();
+    S.mouse.rx = w.x;
+    S.mouse.ry = w.y;
+    S.mouse.wx = w.x - o.x;
+    S.mouse.wy = w.y - o.y;
   }
 
   canvas.addEventListener("contextmenu", function (e) {
@@ -858,6 +1048,7 @@
       return;
     }
     if (e.button !== 0) return;
+    contextAtMouse();
     var port = portAt(S.mouse.wx, S.mouse.wy);
     var m = machineAt(S.mouse.wx, S.mouse.wy);
     // A held tool never blocks existing buildings: grabbing a dot or a building drops the tool.
@@ -900,13 +1091,14 @@
       S.selection.clear();
       renderInspector();
     }
-    S.drag = { kind: "box", sx: e.clientX, sy: e.clientY };
+    S.drag = { kind: "box", sx: e.clientX, sy: e.clientY, framing: !isNear(), check: null };
   });
 
   window.addEventListener("mousemove", function (e) {
     updateMouse(e);
     var d = S.drag;
     if (!d) {
+      if (S.tool || !S.selection.size) contextAtMouse();
       updateCursor();
       return;
     }
@@ -934,8 +1126,10 @@
           m.x = o.x + dx;
           m.y = o.y + dy;
         });
-        G.syncSim(frame().sim, S.world, board(), frame().ctx);
+        S.stamp++;
       }
+    } else if (d.kind === "box" && d.framing) {
+      updateFrameCheck(d);
     }
   });
 
@@ -957,10 +1151,18 @@
   });
 
   function updateCursor() {
-    var port = portAt(S.mouse.wx, S.mouse.wy);
+    var b = S.world.root;
+    var x = S.mouse.rx;
+    var y = S.mouse.ry;
+    locate(x, y).forEach(function (m) {
+      x -= m.x;
+      y -= m.y;
+      b = S.world.defs[m.defId].board;
+    });
+    var port = portOn(b, x, y);
     var cursor = "default";
     if (port) cursor = "pointer";
-    else if (machineAt(S.mouse.wx, S.mouse.wy)) cursor = "move";
+    else if (machineOn(b, x, y)) cursor = "move";
     else if (S.tool) cursor = "crosshair";
     canvas.style.cursor = cursor;
     S.hoverPort = port;
@@ -994,16 +1196,41 @@
     structureChanged();
   }
 
-  function finishBox(d) {
+  function machinesInBox(d) {
+    var o = offset();
     var a = toWorld(d.sx, d.sy);
     var b = toWorld(S.mouse.sx, S.mouse.sy);
-    var x0 = Math.min(a.x, b.x);
-    var x1 = Math.max(a.x, b.x);
-    var y0 = Math.min(a.y, b.y);
-    var y1 = Math.max(a.y, b.y);
-    board().machines.forEach(function (m) {
-      var r = G.machineRect(S.world, m);
-      if (r.x < x1 && r.x + r.w > x0 && r.y < y1 && r.y + r.h > y0) S.selection.add(m.id);
+    var x0 = Math.min(a.x, b.x) - o.x;
+    var x1 = Math.max(a.x, b.x) - o.x;
+    var y0 = Math.min(a.y, b.y) - o.y;
+    var y1 = Math.max(a.y, b.y) - o.y;
+    return board()
+      .machines.filter(function (m) {
+        if (m.type === "in" || m.type === "out") return false;
+        var r = G.machineRect(S.world, m);
+        return r.x < x1 && r.x + r.w > x0 && r.y < y1 && r.y + r.h > y0;
+      })
+      .map(function (m) {
+        return m.id;
+      });
+  }
+
+  function updateFrameCheck(d) {
+    var ids = machinesInBox(d);
+    d.check = ids.length ? G.compressCheck(S.world, board(), ids) : null;
+  }
+
+  function finishBox(d) {
+    if (d.framing) {
+      if (Math.hypot(S.mouse.sx - d.sx, S.mouse.sy - d.sy) < MIN_FRAME_DRAG) return;
+      updateFrameCheck(d);
+      if (!d.check) return;
+      if (d.check.ok) makeFrame(d.check);
+      else toast(d.check.reason);
+      return;
+    }
+    machinesInBox(d).forEach(function (id) {
+      S.selection.add(id);
     });
     renderInspector();
   }
@@ -1013,6 +1240,7 @@
       setTool(null);
       return;
     }
+    contextAtMouse();
     var m = machineAt(S.mouse.wx, S.mouse.wy);
     if (m) {
       edit(function () {
@@ -1031,24 +1259,24 @@
     }
   }
 
-  canvas.addEventListener("dblclick", function (e) {
-    updateMouse(e);
-    var m = machineAt(S.mouse.wx, S.mouse.wy);
-    if (m && m.type === "module") enterModule(m);
-  });
-
   canvas.addEventListener(
     "wheel",
     function (e) {
       e.preventDefault();
       updateMouse(e);
       var c = cam();
+      var wasNear = isNear();
       var before = toWorld(e.clientX, e.clientY);
       c.z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, c.z * Math.exp(-e.deltaY * 0.0012)));
       var after = toWorld(e.clientX, e.clientY);
       c.x += before.x - after.x;
       c.y += before.y - after.y;
       updateMouse(e);
+      if (wasNear !== isNear()) {
+        if (S.drag && S.drag.kind === "box") S.drag = null;
+        if (!isNear() || !S.selection.size) contextAtMouse();
+        renderCrumbs();
+      }
     },
     { passive: false }
   );
@@ -1075,11 +1303,9 @@
       else if (S.selection.size) {
         S.selection.clear();
         renderInspector();
-      } else exitTo(S.stack.length - 2);
+      }
     } else if (key === "delete" || key === "backspace") {
       deleteSelection();
-    } else if (key === "m") {
-      compressSelection();
     } else if (key === "r") {
       var m = onlySelected();
       if (S.tool && S.tool.type === "cut") {
@@ -1090,9 +1316,6 @@
         toast("Join: " + JOIN_NAMES[S.tool.dir]);
       } else if (m && m.type === "cut") cycleCut(m);
       else if (m && m.type === "join") flipJoin(m);
-    } else if (key === "enter") {
-      var s = onlySelected();
-      if (s && s.type === "module") enterModule(s);
     } else if (key >= "1" && key <= "5") {
       setTool({ type: "source", color: Number(key) });
     } else if (key === "q") {
@@ -1127,9 +1350,7 @@
     if (S.keys.has("d") || S.keys.has("arrowright")) c.x += speed;
     if (S.keys.has("w") || S.keys.has("arrowup")) c.y -= speed;
     if (S.keys.has("s") || S.keys.has("arrowdown")) c.y += speed;
-    var w = toWorld(S.mouse.sx, S.mouse.sy);
-    S.mouse.wx = w.x;
-    S.mouse.wy = w.y;
+    localMouse();
   }
 
   // ---------- Panels ----------
@@ -1166,11 +1387,11 @@
   // True when the belt into the Goal brings something other than the block it is asking for.
   function goalIsWaiting() {
     var next = nextGoal();
-    if (!next || frame().defId !== null) return false;
+    if (!next) return false;
     var goal = S.world.root.machines.find(function (m) {
       return m.type === "goal";
     });
-    var arriving = S.evals.get(goal.id);
+    var arriving = rootView().evals.get(goal.id);
     return !!arriving && arriving !== next.block;
   }
 
@@ -1224,16 +1445,7 @@
     S.stack.forEach(function (f, i) {
       var name = f.defId === null ? "Main board" : S.world.defs[f.defId].name;
       if (i > 0) box.appendChild(el("span", { class: "sep", text: "›" }));
-      if (i === S.stack.length - 1) box.appendChild(el("b", { text: name }));
-      else
-        box.appendChild(
-          el("button", {
-            text: name,
-            on: function () {
-              exitTo(i);
-            },
-          })
-        );
+      box.appendChild(el(i === S.stack.length - 1 ? "b" : "span", { text: name }));
     });
     var f = frame();
     if (f.defId !== null) {
@@ -1242,6 +1454,13 @@
         el("span", {
           class: "note",
           text: "Edits apply to " + (n === 1 ? "1 copy" : "all " + n + " copies"),
+        })
+      );
+    } else if (!isNear()) {
+      box.appendChild(
+        el("span", {
+          class: "note",
+          text: "Zoomed out: drag around buildings to frame them into a module",
         })
       );
     }
@@ -1297,7 +1516,9 @@
       return G.canPlaceDef(S.world, host, id);
     });
     if (!ids.length) {
-      box.appendChild(el("div", { class: "empty", text: "Modules you make show up here." }));
+      box.appendChild(
+        el("div", { class: "empty", text: "Zoom out and frame some buildings to make a module." })
+      );
     }
     ids.forEach(function (id) {
       var def = S.world.defs[id];
@@ -1334,20 +1555,9 @@
     if (m) inspectOne(box, m);
   }
 
-  function compressControls(box, ids) {
-    var check = G.compressCheck(S.world, board(), ids);
-    var row = el("div", { class: "row" }, [
-      el("button", { text: "Compress to module (M)", on: compressSelection }),
-    ]);
-    row.firstChild.disabled = !check.ok;
-    box.appendChild(row);
-    if (!check.ok) box.appendChild(el("p", { class: "muted", text: check.reason }));
-  }
-
   function inspectMany(box, ids) {
     box.appendChild(el("h3", { text: ids.length + " selected" }));
     box.appendChild(el("p", { text: machineWord(G.selectionCount(S.world, board(), ids)) }));
-    compressControls(box, ids);
     box.appendChild(
       el("div", { class: "row" }, [
         el("button", { text: "Copy (Ctrl+C)", on: copySelection }),
@@ -1358,7 +1568,7 @@
 
   function inspectOne(box, m) {
     box.appendChild(el("h3", { text: machineLabel(m) }));
-    var product = shownBlock(m);
+    var product = shownBlock(m, S.evals);
     var inputs = G.inputsFor(S.world, board(), m.id, S.evals);
 
     if (m.type === "stack" && inputs[0] && inputs[1]) {
@@ -1479,11 +1689,17 @@
         })
       );
       box.appendChild(
+        el("p", {
+          class: "muted",
+          text: "Zoom in to change what is inside. A change applies to every copy.",
+        })
+      );
+      box.appendChild(
         el("div", { class: "row" }, [
           el("button", {
-            text: "Go inside (double click)",
+            text: "Remove frame",
             on: function () {
-              enterModule(m);
+              removeFrame(m);
             },
           }),
         ])
@@ -1502,32 +1718,6 @@
       if (goalIsWaiting()) box.appendChild(el("p", { class: "muted", text: WAITING_TEXT }));
     }
 
-    if (m.type === "in") {
-      box.appendChild(
-        el("p", {
-          class: "muted",
-          text: product
-            ? "What this copy of the module receives. It cannot be deleted."
-            : "Nothing is connected to this input on the copy you entered. It cannot be deleted.",
-        })
-      );
-    }
-
-    if (m.type === "out") {
-      box.appendChild(
-        el("p", { class: "muted", text: "What the module gives out. It cannot be deleted." })
-      );
-    }
-
-    if (
-      m.type === "source" ||
-      m.type === "cut" ||
-      m.type === "stack" ||
-      m.type === "join" ||
-      m.type === "module"
-    ) {
-      compressControls(box, [m.id]);
-    }
     if (!G.isFixed(m)) {
       box.appendChild(
         el("div", { class: "row" }, [
@@ -1615,7 +1805,7 @@
     if (st.count === goal.need) toast("Done: " + goal.name);
     var count = S.bestCache.get(ev.machine);
     if (count === undefined) {
-      count = G.chainCount(S.world, board(), ev.machine);
+      count = G.chainCount(S.world, S.world.root, ev.machine);
       S.bestCache.set(ev.machine, count);
     }
     if (st.best === null || count < st.best) st.best = count;
@@ -1624,14 +1814,20 @@
   }
 
   function tick() {
-    var f = frame();
     var next = nextGoal();
-    var events = G.stepSim(f.sim, S.world, f.ctx, next ? next.block : undefined);
+    var root = rootView();
+    var events = G.stepSim(root.sim, S.world, root.ctx, next ? next.block : undefined);
+    // An open frame on the screen shows its own flow. What reaches the board around it is computed
+    // from its inputs, so frames nobody is looking at cost nothing.
+    S.views.forEach(function (v) {
+      if (v === root || v.seen !== S.frameNo || v.stamp !== S.stamp) return;
+      G.stepSim(v.sim, S.world, v.ctx);
+    });
     S.flash.forEach(function (v, k) {
       if (v <= 1) S.flash.delete(k);
       else S.flash.set(k, v - 1);
     });
-    if (f.defId === null) events.forEach(onDelivered);
+    events.forEach(onDelivered);
   }
 
   function loop(now) {
@@ -1695,9 +1891,8 @@
       G.upgradeWorld(S.world);
       S.goals = data.goals || {};
       S.tickMs = data.tickMs || 200;
-      S.stack = [
-        { defId: null, ctx: [], cam: data.cam || { x: 2, y: 0, z: 1 }, sim: G.createSim() },
-      ];
+      S.camera = data.cam || S.camera;
+      S.stack = [{ defId: null, m: null }];
     } else {
       newGame();
       showHelp(true);
