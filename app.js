@@ -864,7 +864,11 @@
       G.autoConnect(S.world, board(), [r.machine.id]);
       S.selection.clear();
       S.selection.add(r.machine.id);
-      toast(r.def.name + ": " + machineWord(G.boardCount(S.world, r.def.board)));
+      toast(
+        r.reused
+          ? "Same as " + r.def.name
+          : r.def.name + ": " + machineWord(G.boardCount(S.world, r.def.board))
+      );
     });
   }
 

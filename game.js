@@ -342,17 +342,19 @@
   }
 
   // Saves catch up once: modules become frames, and (from before touching dots connected by
-  // themselves) touching dots connect.
+  // themselves) touching dots connect. Modules that are the same become one on every load.
   function upgradeWorld(world) {
-    if (world.version >= 3) return;
-    refitWorld(world);
-    if (world.version < 2) {
-      autoConnect(world, world.root);
-      Object.keys(world.defs).forEach(function (id) {
-        autoConnect(world, world.defs[id].board);
-      });
+    if (world.version < 3) {
+      refitWorld(world);
+      if (world.version < 2) {
+        autoConnect(world, world.root);
+        Object.keys(world.defs).forEach(function (id) {
+          autoConnect(world, world.defs[id].board);
+        });
+      }
+      world.version = 3;
     }
-    world.version = 3;
+    while (mergeTwinsOnce(world));
     invalidate();
   }
 
@@ -660,6 +662,60 @@
     separate(world, world.root);
   }
 
+  // Two definitions are the same module when the same machines stand in the same places, connected
+  // the same way. Ids don't count, so a frame around a pasted chain matches the original's frame.
+  function defSignature(def) {
+    var labels = new Map();
+    def.inputPads.forEach(function (padId, i) {
+      labels.set(padId, "in" + i);
+    });
+    labels.set(def.outPad, "out");
+    var members = def.board.machines
+      .filter(function (m) {
+        return m.type !== "in" && m.type !== "out";
+      })
+      .sort(function (a, b) {
+        return a.y - b.y || a.x - b.x;
+      });
+    members.forEach(function (m, i) {
+      labels.set(m.id, i);
+    });
+    return JSON.stringify({
+      machines: members.map(function (m) {
+        return [m.type, m.x, m.y, m.color, m.half, m.pos, m.dir, m.defId];
+      }),
+      links: def.board.links
+        .map(function (l) {
+          return [labels.get(l.from), labels.get(l.to), l.port].join(">");
+        })
+        .sort(),
+      inRows: def.inRows,
+      outRow: def.outRow,
+    });
+  }
+
+  // One pass, because a merge can make two modules that contain them the same as well. The older
+  // definition stays. Returns whether anything merged.
+  function mergeTwinsOnce(world) {
+    var first = new Map();
+    var merged = false;
+    Object.keys(world.defs).forEach(function (id) {
+      var signature = defSignature(world.defs[id]);
+      if (!first.has(signature)) {
+        first.set(signature, id);
+        return;
+      }
+      allBoards(world).forEach(function (b) {
+        b.machines.forEach(function (m) {
+          if (m.type === "module" && m.defId === id) m.defId = first.get(signature);
+        });
+      });
+      delete world.defs[id];
+      merged = true;
+    });
+    return merged;
+  }
+
   // Takes the frame away: the machines stay where they are, connected as they were.
   function unframe(world, board, instId) {
     var ix = indexBoard(board);
@@ -774,6 +830,17 @@
     world.defs[def.id] = def;
     fitDef(world, def);
 
+    // A frame around the same machines as an existing module is that module, not a new one.
+    var signature = defSignature(def);
+    var twinId = Object.keys(world.defs).find(function (id) {
+      return id !== def.id && defSignature(world.defs[id]) === signature;
+    });
+    if (twinId) {
+      delete world.defs[def.id];
+      world.nextModule = number;
+      def = world.defs[twinId];
+    }
+
     // The frame stands exactly around the machines, so nothing moves on the board.
     var inst = makeMachine(world, {
       type: "module",
@@ -789,7 +856,7 @@
     if (outLink)
       board.links.push({ id: world.nextId++, from: inst.id, to: outLink.to, port: outLink.port });
     invalidate();
-    return { machine: inst, def: def };
+    return { machine: inst, def: def, reused: !!twinId };
   }
 
   // ---------- Copying ----------

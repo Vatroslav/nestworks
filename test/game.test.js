@@ -636,6 +636,80 @@ test("copies of a frame share one definition and each takes its real size", () =
   assert.strictEqual(G.block(evals.get(copy.id)).cells[0], 3);
 });
 
+test("a frame around the same machines as an existing module is that module", () => {
+  const { world, board, put } = touchingWorld();
+  const chainA = touchingChain(put, 0, 0);
+  const chainB = touchingChain(put, 0, 10);
+  G.autoConnect(world, board);
+  const first = G.compress(world, board, chainA);
+  const second = G.compress(world, board, chainB);
+  assert.strictEqual(second.def.id, first.def.id);
+  assert.strictEqual(second.reused, true);
+  assert.deepStrictEqual(Object.keys(world.defs), [first.def.id]);
+  assert.deepStrictEqual(G.machineRect(world, second.machine), { x: 0, y: 10, w: 9, h: 3 });
+  assert.strictEqual(G.instanceCount(world, first.def.id), 2);
+  const next = G.compress(world, board, [put("cut", 0, 20).id]);
+  assert.strictEqual(next.def.name, "Module 2");
+});
+
+test("a frame made again after Remove frame is the same module", () => {
+  const { world, board, put } = touchingWorld();
+  const chain = touchingChain(put, 0, 0);
+  G.autoConnect(world, board);
+  const first = G.compress(world, board, chain);
+  const back = G.unframe(world, board, first.machine.id);
+  const again = G.compress(world, board, back.ids);
+  assert.strictEqual(again.def.id, first.def.id);
+  assert.strictEqual(Object.keys(world.defs).length, 1);
+});
+
+test("the same block by another way, or the same machines elsewhere, stays its own module", () => {
+  const { world, board, put } = touchingWorld();
+  const byId = (id) => board.machines.find((m) => m.id === id);
+  const chain = touchingChain(put, 0, 0);
+  const other = touchingChain(put, 0, 10);
+  const colour = touchingChain(put, 0, 20);
+  G.autoConnect(world, board);
+  const first = G.compress(world, board, chain);
+  byId(other[2]).x += 1;
+  const moved = G.compress(world, board, other);
+  assert.notStrictEqual(moved.def.id, first.def.id);
+  G.configure(byId(colour[0]), { color: 2 });
+  const recoloured = G.compress(world, board, colour);
+  assert.notStrictEqual(recoloured.def.id, first.def.id);
+  assert.strictEqual(Object.keys(world.defs).length, 3);
+});
+
+test("a save with the same module several times keeps one, also inside other modules", () => {
+  const { world, board, put } = touchingWorld();
+  const chainA = touchingChain(put, 0, 0);
+  const chainB = touchingChain(put, 0, 10);
+  G.autoConnect(world, board);
+  G.configure(
+    board.machines.find((m) => m.id === chainB[0]),
+    { color: 2 }
+  );
+  const a = G.compress(world, board, chainA);
+  const b = G.compress(world, board, chainB);
+  const outerA = G.compress(world, board, [a.machine.id]);
+  const outerB = G.compress(world, board, [b.machine.id]);
+  // What a save from before this rule looks like: b and its frame are copies of a and its frame.
+  const twin = JSON.parse(JSON.stringify(a.def));
+  twin.id = b.def.id;
+  twin.name = b.def.name;
+  world.defs[b.def.id] = twin;
+  G.invalidate();
+  const expected = G.evalBoard(world, board, []).get(outerA.machine.id);
+  assert.strictEqual(G.evalBoard(world, board, []).get(outerB.machine.id), expected);
+
+  G.upgradeWorld(world);
+  assert.deepStrictEqual(Object.keys(world.defs), [a.def.id, outerA.def.id]);
+  assert.strictEqual(outerB.machine.defId, outerA.def.id);
+  assert.strictEqual(G.instanceCount(world, a.def.id), 1);
+  G.invalidate();
+  assert.strictEqual(G.evalBoard(world, board, []).get(outerB.machine.id), expected);
+});
+
 test("a machine added inside grows every copy, and the copies stay apart", () => {
   const { world, board, put } = touchingWorld();
   const r = G.compress(world, board, [put("source", 0, 0, { color: 1 }).id]);
