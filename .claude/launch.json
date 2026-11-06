@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "nestworks",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "8797", "--directory", "C:/Users/mileu/github/nestworks"],
+      "port": 8797
+    }
+  ]
+}

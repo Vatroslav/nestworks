@@ -1,0 +1,59 @@
+# Nestworks
+
+Cozy tvornička igra u stilu Modulusa: slažeš obojene blokove u lance, gotov lanac sažmeš u modul, a module slažeš u veće module. Stranica igre je `~/github/game-development/igre-i-ideje-za-igre/nestworks.md`.
+
+## Načela
+
+- **Cozy:** bez cijene, poraza, rokova i brzine kao pritiska. Jedini izazov je slaganje blokova.
+- **Sve se uvijek spaja:** svaka građevina daje točno jednu punu traku, recept uzima cijele trake, nema razlomaka, razdjelnika ni nusproizvoda. Svaka dva bloka mogu se preklopiti. Nema kombinacije koja ne ide.
+- **Prostor nije prepreka:** beskonačna ploča bez otoka i prepreka. Zalijepljena kopija uvijek stane bez preslagivanja.
+- **Optimizacija je dobrovoljna:** samo broj strojeva na modulu i na cilju, bez nagrade i kazne.
+- **Bez reklama, trackinga, računa i mrežnih poziva.**
+
+## Gate
+
+Ništa se ne dodaje dok Vatra nije odigrao prototip i rekao da je zabavno. Agent zabavu ne može presuditi. Rizik koji se tada provjerava: bez cijene i brzine količina ne znači ništa, pa igra može kliznuti od tvornice prema slagalici.
+
+## Pravila igre
+
+- **Blok:** pravokutnik polja, strane 1, 2, 4 ili 8. Ne pamti gdje je izrezan.
+- **Source:** puna ploha jedne boje, 8×8. Bez ulaza.
+- **Cut:** zadržava lijevu, desnu, gornju ili donju polovicu. Blok koji je već širok ili visok 1 prolazi neizrezan.
+- **Stack:** gornji ulaz ide preko donjeg. Manji blok se postavlja na jedno od poravnatih mjesta, pa je sve u potencijama dvojke.
+- **Module:** sažeti lanac s jednim izlazom. Otvoreni ulazi lanca postaju ulazi modula. Svi primjerci dijele jednu definiciju. Modul smije sadržavati module, ali ne i sam sebe.
+- **Goal:** prima bilo što i broji blokove koji odgovaraju nekom cilju s popisa.
+
+## Gdje što živi
+
+- `game.js` - pravila i simulacija, cijeli brojevi, deterministički, bez DOM-a.
+- `goals.js` - popis ciljeva.
+- `app.js` - crtanje i unos. Ovdje je sve što nije pravilo igre.
+- `index.html`, `style.css` - okvir sučelja.
+- `test/` - invarijante u Nodeu, bez ovisnosti.
+- `DECISIONS.md` - svako odstupanje od dogovora i svaka dizajnerska odluka, jedan redak plus razlog.
+
+Vanilla JS, klasične skripte s globalima, bez build sustava i ovisnosti. Igra je na engleskom: sučelje, nazivi građevina i ciljeva, kod i komentari. Dokumentacija repoa (`CLAUDE.md`, `DECISIONS.md`) je na hrvatskom.
+
+## Pokretanje
+
+- Igra: `preview_start` s imenom `nestworks` (lokalni server na portu 8797). Radi i otvaranjem `index.html` izravno.
+- Testovi: `npm test` u ovom folderu.
+
+Prije nego se išta proglasi gotovim: testovi prolaze, igra je odigrana kroz browser, konzola je bez grešaka.
+
+## Kriteriji prihvaćanja
+
+Kad se igra igra, mora biti istinito:
+
+1. Svaki lanac u ustaljenom stanju daje točno jedan blok po taktu na kraju, koliko god bio velik. Provjerava test.
+2. Svih deset ciljeva može se složiti samo od tri građevine. Provjerava test.
+3. Isti lanac i isti potezi uvijek daju isto stanje simulacije. Provjerava test.
+4. Zalijepljena kopija uvijek stane bez preslagivanja. Provjerava test.
+5. Modul daje isti blok kao lanac od kojeg je nastao. Provjerava test.
+6. Izmjena unutar modula vrijedi za sve primjerke. Provjerava test.
+7. Završni cilj 8×8 je naporan bez modula, a s modulima nije. Omjer poteza mjeri test.
+8. Reload vraća ploču, module i napredak. Provjerava se igranjem.
+
+## Anti-ciljevi
+
+U prototipu nema arta, izometrije, zvuka ni prijevoda. Testovi čuvaju samo invarijante iz gornjeg popisa i ne smiju pojesti više truda od same igre.
