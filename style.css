@@ -78,6 +78,7 @@ aside, #palette, #topbar {
 }
 .goal.next { outline: 1px solid #f0d68a; }
 .goal.done { background: #2a3a30; }
+.goal.later { opacity: 0.55; }
 .goal canvas { flex: none; background: #1d2027; border-radius: 3px; }
 .goal .name { font-weight: 600; }
 .goal .meta { opacity: 0.75; font-size: 12px; }
@@ -86,6 +87,7 @@ aside, #palette, #topbar {
   padding: 2px 6px 8px;
   color: #f0d68a;
 }
+.hint.waiting { color: #94cdff; }
 
 #inspector {
   top: 54px;

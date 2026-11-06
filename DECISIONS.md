@@ -10,8 +10,14 @@ Jedan redak po odluci plus razlog. Novije ide na dno.
 - **Građevine se ne okreću: ulazi su uvijek lijevo, izlaz uvijek desno.** Manje poteza, a kasnije olakšava izometriju.
 - **Ulazi i izlaz modula fiksni su pri sažimanju.** Prijedlog "promjena ulaza ili izlaza stvara novu verziju" odgođen je dok igranje ne pokaže da treba.
 - **Definicija modula u prototipu se ne briše.** Brisanje primjerka ostavlja definiciju na popisu. "Start over" čisti sve. Dorada ako popis postane nepregledan.
-- **Više Goal građevina, a svaka prihvaća bilo koji blok.** Nema izbora aktivnog cilja i nema zaključanih ciljeva, jer bi to bila prepreka bez svrhe. Stari lanci ostaju na ploči.
+- **Više Goal građevina, a svaka prihvaća bilo koji blok.** Nema izbora aktivnog cilja i nema zaključanih ciljeva, jer bi to bila prepreka bez svrhe. Stari lanci ostaju na ploči. Zamijenjeno 6.11.2026. odlukom o jednom Goalu, niže.
 - **Simulacija radi samo za ploču koja je na ekranu.** Modul izvana računa rezultat kao funkciju, pa broj primjeraka ne usporava igru. Unutar primjerka vidiš tok s ulazima tog primjerka.
 - **Platforma je desktop browser s mišem.** Tvornička igra treba širok ekran i precizan pokazivač. Odstupanje od zadane mobilne PWA iz playbooka `nova-igra`.
 - **Repo je privatan.** GitHub Pages nije potreban dok se igra samo lokalno. Odluka se otvara ako prototip prođe gate.
 - **Boje su prvih pet iz palete water-sorta.** Tamo je poredak optimiziran tako da svaki prefiks ima najveći razmak, pa ih ne biram od oka.
+- **Jedan Goal i ljestvica ciljeva (Vatra, 6.11.2026., nakon prvog igranja).** Vatra: "kad složimo jedan oblik, više nam ne treba. Poanta je da nadograđujemo na prethodnom." Goal stoji na ploči od početka i traži jedan blok u isto vrijeme. Prvih šest koraka je Vatrin primjer doslovno, s tim da je mjesto žute četvrtine (gore lijevo) moj izbor.
+- **Goal prima samo traženi blok, ne sve redom do potrebnog broja.** Krivi blok stane na traci i panel kaže zašto, pa se vidi da nije taj, a ništa se ne gubi. Vatra je rekao samo da ne prima više nakon potrebnog broja; ovo proširenje je potvrdio.
+- **Nastavak ljestvice je moj: Two Yellow Corners, Blue Bit, Notched Bit, Little Triangle, Triangle on the Flag, Big Triangle.** Stari Corner, Checker, Frame i Stairs se ni na što ne nadograđuju pa su izbačeni. Trokut je ostao jer je sam po sebi nadogradnja (svaki veći su tri manja), a sad sjedi na ranijem bloku: žuti kut iz Two Yellow Corners dovršava ga, pa je na kraju svaki stroj na ploči dio završnog lanca. Mjereno testom: cijela ljestvica 150 strojeva i 87 poteza. Kasniji ciljevi traže više koraka odjednom ili isti dio dvaput, inače bi igra ostala vođeni tutorial.
+- **Izmjena lanca skida stare blokove s traka.** Bez toga blok napravljen prije izmjene (npr. kriva polovica) ostane pred Goalom koji ga ne prima i lanac zaglavi. Trake su i dalje simulirane, ali svaka nosi samo ono što njezin stroj sada radi.
+- **Nakon zadnjeg cilja Goal prima sve.** Inače bi cijela tvornica stala upravo kad je gotova.
+- **Stara spremljena igra se ne prenosi (novi ključ `nestworks-save-v2`).** Prototip, a stara je mogla imati više Goalova i ciljeve kojih više nema.

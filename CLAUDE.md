@@ -21,12 +21,14 @@ Ništa se ne dodaje dok Vatra nije odigrao prototip i rekao da je zabavno. Agent
 - **Cut:** zadržava lijevu, desnu, gornju ili donju polovicu. Blok koji je već širok ili visok 1 prolazi neizrezan.
 - **Stack:** gornji ulaz ide preko donjeg. Manji blok se postavlja na jedno od poravnatih mjesta, pa je sve u potencijama dvojke.
 - **Module:** sažeti lanac s jednim izlazom. Otvoreni ulazi lanca postaju ulazi modula. Svi primjerci dijele jednu definiciju. Modul smije sadržavati module, ali ne i sam sebe.
-- **Goal:** prima bilo što i broji blokove koji odgovaraju nekom cilju s popisa.
+- **Goal:** jedan, stoji na ploči od početka i ne može se dodati, obrisati ni kopirati. Prima samo traženi blok dok ne primi potreban broj, pa traži idući. Sve ostalo čeka na traci. Nakon zadnjeg cilja prima sve.
+- **Ciljevi su ljestvica:** svaki se nadograđuje na ono što je već na ploči, pa se ništa ne baca.
+- **Traka:** nosi samo ono što njezin stroj sada radi. Izmjena lanca skida stare blokove, pa ništa ne ostaje zaglavljeno pred Goalom.
 
 ## Gdje što živi
 
 - `game.js` - pravila i simulacija, cijeli brojevi, deterministički, bez DOM-a.
-- `goals.js` - popis ciljeva.
+- `goals.js` - ljestvica ciljeva, redom.
 - `app.js` - crtanje i unos. Ovdje je sve što nije pravilo igre.
 - `index.html`, `style.css` - okvir sučelja.
 - `test/` - invarijante u Nodeu, bez ovisnosti.
@@ -46,7 +48,7 @@ Prije nego se išta proglasi gotovim: testovi prolaze, igra je odigrana kroz bro
 Kad se igra igra, mora biti istinito:
 
 1. Svaki lanac u ustaljenom stanju daje točno jedan blok po taktu na kraju, koliko god bio velik. Provjerava test.
-2. Svih deset ciljeva može se složiti samo od tri građevine. Provjerava test.
+2. Svih dvanaest ciljeva može se složiti samo od tri građevine, redom i s jednim Goalom, a na kraju nijedan stroj na ploči nije višak. Provjerava test.
 3. Isti lanac i isti potezi uvijek daju isto stanje simulacije. Provjerava test.
 4. Zalijepljena kopija uvijek stane bez preslagivanja. Provjerava test.
 5. Modul daje isti blok kao lanac od kojeg je nastao. Provjerava test.

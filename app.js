@@ -8,7 +8,7 @@
   var TILE = 32;
   var MIN_ZOOM = 0.15;
   var MAX_ZOOM = 3;
-  var SAVE_KEY = "nestworks-save-v1";
+  var SAVE_KEY = "nestworks-save-v2";
   var UNDO_LIMIT = 200;
 
   // First five colours of the water-sort palette, whose order maximises the spacing of every prefix.
@@ -86,7 +86,7 @@
   function structureChanged() {
     G.invalidate();
     var f = frame();
-    G.syncSim(f.sim, S.world, board());
+    G.syncSim(f.sim, S.world, board(), f.ctx);
     S.evals = G.evalBoard(S.world, board(), f.ctx);
     S.bestCache.clear();
     S.selection.forEach(function (id) {
@@ -430,6 +430,13 @@
     return TYPE_NAMES[m.type];
   }
 
+  // What a building shows: the block it makes. The Goal shows the block it is asking for.
+  function shownBlock(m) {
+    if (m.type !== "goal") return S.evals.get(m.id) || 0;
+    var next = nextGoal();
+    return next ? next.block : S.lastDelivered.get(m.id) || 0;
+  }
+
   function drawMachine(m, r, x, y, w, h, P) {
     var selected = S.selection.has(m.id);
     var flash = S.flash.get(m.id) || 0;
@@ -441,8 +448,7 @@
     if (flash > 0) ctx.lineWidth = 3;
     ctx.stroke();
 
-    // The block this building makes.
-    var product = m.type === "goal" ? S.lastDelivered.get(m.id) || 0 : S.evals.get(m.id) || 0;
+    var product = shownBlock(m);
     var cx = x + w / 2;
     var cy = y + h / 2 + P * 0.2;
     if (product) {
@@ -476,6 +482,10 @@
         ctx.fillStyle = "rgba(255,255,255,0.75)";
         ctx.textBaseline = "bottom";
         ctx.fillText(String(G.boardCount(S.world, S.world.defs[m.defId].board)), x + w - P * 0.12, y + h - P * 0.04);
+      }
+      if (m.type === "goal" && nextGoal()) {
+        ctx.fillStyle = "rgba(255,255,255,0.85)";
+        ctx.fillText(goalCount(nextGoal()) + "/" + nextGoal().need, x + w - P * 0.12, y + P * 0.08);
       }
     }
 
@@ -563,7 +573,7 @@
     if (!ids.length) return;
     edit(function () {
       if (!G.removeMachines(board(), ids)) {
-        toast("A module's inputs and output stay.");
+        toast("That one stays on the board.");
         return false;
       }
       S.selection.clear();
@@ -802,7 +812,7 @@
           m.x = o.x + dx;
           m.y = o.y + dy;
         });
-        G.syncSim(frame().sim, S.world, board());
+        G.syncSim(frame().sim, S.world, board(), frame().ctx);
       }
     }
   });
@@ -889,7 +899,7 @@
     if (m) {
       edit(function () {
         if (!G.removeMachines(board(), [m.id])) {
-          toast("A module's inputs and output stay.");
+          toast("That one stays on the board.");
           return false;
         }
       });
@@ -967,8 +977,6 @@
       setTool({ type: "cut", half: "L" });
     } else if (key === "e") {
       setTool({ type: "stack" });
-    } else if (key === "g" && frame().defId === null) {
-      setTool({ type: "goal" });
     } else if (key.indexOf("arrow") === 0) {
       var dx = key === "arrowleft" ? -1 : key === "arrowright" ? 1 : 0;
       var dy = key === "arrowup" ? -1 : key === "arrowdown" ? 1 : 0;
@@ -1022,10 +1030,27 @@
     });
   }
 
-  function goalDone(g) {
+  function goalCount(g) {
     var st = S.goals[g.id];
-    return !!st && st.count >= g.need;
+    return st ? st.count : 0;
   }
+
+  function goalDone(g) {
+    return goalCount(g) >= g.need;
+  }
+
+  // True when the belt into the Goal brings something other than the block it is asking for.
+  function goalIsWaiting() {
+    var next = nextGoal();
+    if (!next || frame().defId !== null) return false;
+    var goal = S.world.root.machines.find(function (m) {
+      return m.type === "goal";
+    });
+    var arriving = S.evals.get(goal.id);
+    return !!arriving && arriving !== next.block;
+  }
+
+  var WAITING_TEXT = "The belt into the Goal brings a different block, so it waits.";
 
   function renderGoals() {
     var box = document.getElementById("goals");
@@ -1033,22 +1058,30 @@
     box.innerHTML = "";
     box.appendChild(el("h3", { text: "Goals" }));
     var next = nextGoal();
+    var nextRow = null;
     GOALS.forEach(function (g) {
       var st = S.goals[g.id] || { count: 0, best: null };
       var done = st.count >= g.need;
-      var meta = done ? "Done" : st.count + " / " + g.need;
-      if (st.best) meta += ", " + machineWord(st.best);
-      var cls = "goal" + (done ? " done" : "") + (g === next ? " next" : "");
-      box.appendChild(
-        el("div", { class: cls }, [
-          blockCanvas(g.block, 48),
-          el("div", {}, [el("div", { class: "name", text: g.name }), el("div", { class: "meta", text: meta })]),
-        ])
-      );
-      if (g === next) box.appendChild(el("div", { class: "hint", text: g.hint }));
+      var meta = "";
+      if (done) meta = st.best ? "Done, " + machineWord(st.best) : "Done";
+      if (g === next) meta = st.count + " / " + g.need;
+      var cls = "goal" + (done ? " done" : g === next ? " next" : " later");
+      var row = el("div", { class: cls }, [
+        blockCanvas(g.block, 48),
+        el("div", {}, [el("div", { class: "name", text: g.name }), el("div", { class: "meta", text: meta })]),
+      ]);
+      box.appendChild(row);
+      if (g === next) {
+        nextRow = row;
+        box.appendChild(el("div", { class: "hint", text: g.hint }));
+        if (goalIsWaiting()) box.appendChild(el("div", { class: "hint waiting", text: WAITING_TEXT }));
+      }
     });
-    if (!next) box.appendChild(el("div", { class: "hint", text: "All goals are done. The board is yours." }));
+    if (!next) box.appendChild(el("div", { class: "hint", text: "All goals are done. The Goal now takes whatever arrives, and the board is yours." }));
     box.scrollTop = top;
+    // The list is longer than the screen, so the current goal scrolls into view when it changes.
+    if (nextRow && S.shownGoal !== next) nextRow.scrollIntoView({ block: "nearest" });
+    S.shownGoal = next;
   }
 
   function renderCrumbs() {
@@ -1121,7 +1154,6 @@
       el("div", { class: "group" }, [
         toolButton("Cut", "Q", { type: "cut", half: "L" }),
         toolButton("Stack", "E", { type: "stack" }),
-        host === null ? toolButton("Goal", "G", { type: "goal" }) : null,
       ])
     );
     box.appendChild(el("div", { class: "divider" }));
@@ -1191,7 +1223,7 @@
 
   function inspectOne(box, m) {
     box.appendChild(el("h3", { text: machineLabel(m) }));
-    var product = m.type === "goal" ? S.lastDelivered.get(m.id) || 0 : S.evals.get(m.id) || 0;
+    var product = shownBlock(m);
     var inputs = G.inputsFor(S.world, board(), m.id, S.evals);
 
     if (m.type === "stack" && inputs[0] && inputs[1]) {
@@ -1278,7 +1310,12 @@
 
     if (m.type === "goal") {
       var count = G.chainCount(S.world, board(), m.id);
-      box.appendChild(el("p", { class: "muted", text: "Accepts any block. Chain: " + machineWord(count) + "." }));
+      var next = nextGoal();
+      var wants = next
+        ? "Takes only this block, " + next.need + " times, then asks for the next one."
+        : "All goals are done, so it takes whatever arrives.";
+      box.appendChild(el("p", { class: "muted", text: wants + " Chain: " + machineWord(count) + "." }));
+      if (goalIsWaiting()) box.appendChild(el("p", { class: "muted", text: WAITING_TEXT }));
     }
 
     if (m.type === "in") {
@@ -1299,7 +1336,7 @@
     if (m.type === "source" || m.type === "cut" || m.type === "stack" || m.type === "module") {
       compressControls(box, [m.id]);
     }
-    if (m.type !== "in" && m.type !== "out") {
+    if (!G.isFixed(m)) {
       box.appendChild(
         el("div", { class: "row" }, [
           el("button", { text: "Copy (Ctrl+C)", on: copySelection }),
@@ -1378,36 +1415,26 @@
 
   function onDelivered(ev) {
     S.lastDelivered.set(ev.machine, ev.block);
-    var goal = GOALS.find(function (g) {
-      return g.block === ev.block;
-    });
+    var goal = nextGoal();
     if (!goal) return;
     S.flash.set(ev.machine, 6);
     var st = S.goals[goal.id] || (S.goals[goal.id] = { count: 0, best: null });
-    var changed = false;
-    if (st.count < goal.need) {
-      st.count++;
-      changed = true;
-      if (st.count === goal.need) toast("Done: " + goal.name);
-    }
+    st.count++;
+    if (st.count === goal.need) toast("Done: " + goal.name);
     var count = S.bestCache.get(ev.machine);
     if (count === undefined) {
       count = G.chainCount(S.world, board(), ev.machine);
       S.bestCache.set(ev.machine, count);
     }
-    if (st.best === null || count < st.best) {
-      st.best = count;
-      changed = true;
-    }
-    if (changed) {
-      renderGoals();
-      save();
-    }
+    if (st.best === null || count < st.best) st.best = count;
+    renderGoals();
+    save();
   }
 
   function tick() {
     var f = frame();
-    var events = G.stepSim(f.sim, S.world, f.ctx);
+    var next = nextGoal();
+    var events = G.stepSim(f.sim, S.world, f.ctx, next ? next.block : undefined);
     S.flash.forEach(function (v, k) {
       if (v <= 1) S.flash.delete(k);
       else S.flash.set(k, v - 1);

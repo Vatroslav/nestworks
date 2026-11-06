@@ -144,6 +144,11 @@
     return m.type !== "goal" && m.type !== "out";
   }
 
+  // The Goal and a module's inputs and output stay where they belong: no deleting, copying or compressing.
+  function isFixed(m) {
+    return m.type === "goal" || m.type === "in" || m.type === "out";
+  }
+
   function machineSize(world, m) {
     return { w: 3, h: Math.max(3, 2 * inputCount(world, m) - 1) };
   }
@@ -262,11 +267,10 @@
     invalidate();
   }
 
-  // Module inputs and output cannot be deleted; everything else can.
   function removeMachines(board, ids) {
     var set = new Set();
     board.machines.forEach(function (m) {
-      if (ids.indexOf(m.id) >= 0 && m.type !== "in" && m.type !== "out") set.add(m.id);
+      if (ids.indexOf(m.id) >= 0 && !isFixed(m)) set.add(m.id);
     });
     board.machines = board.machines.filter(function (m) {
       return !set.has(m.id);
@@ -406,7 +410,7 @@
     var ix = indexBoard(board);
     var kept = ids.filter(function (id) {
       var m = ix.byId.get(id);
-      return m && m.type !== "goal" && m.type !== "in" && m.type !== "out";
+      return m && !isFixed(m);
     });
     if (!kept.length) return { ok: false, reason: "Select at least one machine." };
     var set = new Set(kept);
@@ -503,7 +507,7 @@
 
   function copyMachines(world, board, ids) {
     var ms = board.machines.filter(function (m) {
-      return ids.indexOf(m.id) >= 0 && m.type !== "in" && m.type !== "out";
+      return ids.indexOf(m.id) >= 0 && !isFixed(m);
     });
     if (!ms.length) return null;
     var kept = new Set(ms.map(function (m) {
@@ -533,10 +537,7 @@
   }
 
   function paste(world, board, clip, x, y, hostDefId) {
-    var items = clip.machines.filter(function (c) {
-      return hostDefId === null || hostDefId === undefined || c.type !== "goal";
-    });
-    if (!items.length) return { error: "That cannot be pasted here." };
+    var items = clip.machines;
     var blocked = items.some(function (c) {
       return c.type === "module" && !canPlaceDef(world, hostDefId, c.defId);
     });
@@ -613,15 +614,22 @@
     return { tick: 0, belts: new Map(), order: [], ix: null };
   }
 
-  function syncSim(sim, world, board) {
+  function syncSim(sim, world, board, ctx) {
     var ix = indexBoard(board);
     var belts = new Map();
+    var made = evalBoard(world, board, ctx);
     board.links.forEach(function (link) {
       var path = linkPath(world, ix, link);
       var old = sim.belts.get(link.id);
       if (old && old.path.length === path.length) {
         old.path = path;
         old.link = link;
+        // A belt only carries what its machine makes now, so an edit upstream never leaves
+        // old blocks waiting in front of a Goal that will not take them.
+        var current = made.get(link.from) || 0;
+        for (var i = 0; i < old.items.length; i++) {
+          if (old.items[i] !== current) old.items[i] = 0;
+        }
         belts.set(link.id, old);
       } else {
         belts.set(link.id, {
@@ -667,7 +675,8 @@
     }
   }
 
-  function stepSim(sim, world, ctx) {
+  // goalWants: the only block a Goal takes; anything else waits on its belt. Undefined means it takes all.
+  function stepSim(sim, world, ctx, goalWants) {
     var ix = sim.ix;
     var events = [];
     sim.tick++;
@@ -691,6 +700,7 @@
         inputs.push(value);
       }
       if (!ready) continue;
+      if (m.type === "goal" && goalWants !== undefined && inputs[0] !== goalWants) continue;
 
       if (m.type === "goal" || m.type === "out") {
         consume(ix, sim, m, n);
@@ -749,6 +759,7 @@
     newBoard: newBoard,
     inputCount: inputCount,
     hasOutput: hasOutput,
+    isFixed: isFixed,
     machineSize: machineSize,
     machineRect: machineRect,
     inputRow: inputRow,

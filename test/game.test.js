@@ -88,6 +88,11 @@ function goalBlock(id) {
   return G.blockFromRows(g.rows, g.scale);
 }
 
+// The design example: a red sheet with a blue quarter in the top right corner.
+function cornerBlock() {
+  return G.blockFromRows(["31", "33"], 4);
+}
+
 function isPowerOfTwo(n) {
   return n >= 1 && (n & (n - 1)) === 0;
 }
@@ -146,24 +151,12 @@ test("design example: a red sheet with a blue quarter takes 5 machines", () => {
   const quarter = b.source(1, ["L", "T"]);
   const end = b.over(quarter, red, 1, 0);
   const res = deliver(b, end);
-  assert.strictEqual(res.block, goalBlock("corner"));
+  assert.strictEqual(res.block, cornerBlock());
   assert.strictEqual(G.chainCount(b.world, b.board, res.sink), 5);
 });
 
-test("frame: a green base and four strips take 17 machines", () => {
-  const b = builder();
-  let end = b.source(4, []);
-  end = b.over(b.source(2, ["T", "T"]), end, 0, 0);
-  end = b.over(b.source(2, ["T", "T"]), end, 0, 3);
-  end = b.over(b.source(2, ["L", "L"]), end, 0, 0);
-  end = b.over(b.source(2, ["L", "L"]), end, 3, 0);
-  const res = deliver(b, end);
-  assert.strictEqual(res.block, goalBlock("frame"));
-  assert.strictEqual(G.chainCount(b.world, b.board, res.sink), 17);
-});
-
-test("all ten goals can be built from the three buildings alone", () => {
-  assert.strictEqual(GOALS.length, 10);
+test("all twelve goals can be built from the three buildings alone", () => {
+  assert.strictEqual(GOALS.length, 12);
   const report = [];
   GOALS.forEach((goal) => {
     const { b, end, target } = buildNaive(goal);
@@ -286,7 +279,7 @@ test("a module gives the same block at the same rate as its chain", () => {
   for (let t = 0; t < 50; t++) {
     const ev = G.stepSim(sim, b.world, []);
     assert.strictEqual(ev.length, 1);
-    assert.strictEqual(ev[0].block, goalBlock("corner"));
+    assert.strictEqual(ev[0].block, cornerBlock());
   }
 });
 
@@ -313,7 +306,7 @@ test("outside belts move onto module inputs in the same order", () => {
   b.link(bottom, p, 1);
   const r = b.module([p]);
   const res = deliver(b, r.machine.id);
-  assert.strictEqual(res.block, goalBlock("corner"));
+  assert.strictEqual(res.block, cornerBlock());
 });
 
 test("an edit inside a module applies to all instances", () => {
@@ -387,63 +380,143 @@ test("the world survives JSON", () => {
   G.invalidate();
 });
 
-test("triangle 8x8: modules take a fraction of the moves of building cell by cell", () => {
-  const goal = GOALS.find((g) => g.id === "triangle");
+// Plays the whole ladder like a player: one Goal, belts moved to it for each goal, nothing ever deleted.
+function playLadder() {
+  const b = builder();
+  const goal = b.put("goal", {});
+  const sim = G.createSim();
+  const reached = [];
+
+  function reach(id, end) {
+    b.link(end, goal);
+    G.syncSim(sim, b.world, b.board);
+    const wanted = goalBlock(id);
+    const need = GOALS.find((g) => g.id === id).need;
+    let got = 0;
+    for (let t = 0; t < 5000 && got < need; t++) got += G.stepSim(sim, b.world, [], wanted).length;
+    assert.strictEqual(got, need, id + " did not arrive");
+    reached.push(id);
+  }
+  function machinesSince(mark) {
+    return b.board.machines.map((m) => m.id).filter((id) => mark.indexOf(id) < 0);
+  }
+
+  const red = b.put("source", { color: 3 });
+  reach("red-sheet", red);
+  const redHalf = b.put("cut", { half: "L" });
+  b.link(red, redHalf);
+  reach("red-half", redHalf);
+  const blue = b.put("source", { color: 1 });
+  reach("blue-sheet", blue);
+  const flag = b.over(redHalf, blue, 0, 0);
+  reach("flag", flag);
+  const beforeYellow = b.board.machines.map((m) => m.id);
+  const yellow = b.source(2, ["L", "T"]);
+  const yellowChain = machinesSince(beforeYellow);
+  reach("yellow-quarter", yellow);
+  const onFlag = b.over(yellow, flag, 0, 0);
+  reach("yellow-on-flag", onFlag);
+
+  // The second Yellow Quarter is a copy of the first: Ctrl+C, Ctrl+V.
+  const clip = G.copyMachines(b.world, b.board, yellowChain);
+  b.actions += 2;
+  const pasted = G.paste(b.world, b.board, clip, 40, 0, null);
+  assert.ok(!pasted.error);
+  const secondYellow = pasted.ids[pasted.ids.length - 1];
+  const corners = b.over(secondYellow, onFlag, 1, 1);
+  reach("two-corners", corners);
+
+  let mark = b.board.machines.map((m) => m.id);
+  const bit = b.source(1, ["L", "T", "L", "T"]);
+  reach("blue-bit", bit);
+  const notch = b.over(b.source(2, ["L", "L", "L", "T", "T", "T"]), bit, 1, 1);
+  reach("notched-bit", notch);
+
+  const notchModule = b.module(machinesSince(mark));
+  assert.strictEqual(G.boardCount(b.world, notchModule.def.board), 13);
+  mark = b.board.machines.map((m) => m.id).filter((id) => id !== notchModule.machine.id);
+  let tile = b.over(notchModule.machine.id, b.source(2, ["L", "T"]), 0, 0);
+  tile = b.over(b.instance(notchModule.def.id), tile, 1, 0);
+  tile = b.over(b.instance(notchModule.def.id), tile, 0, 1);
+  reach("little-triangle", tile);
+
+  const tileModule = b.module(machinesSince(mark));
+  let end = b.over(tileModule.machine.id, corners, 0, 0);
+  reach("triangle-on-flag", end);
+  end = b.over(b.instance(tileModule.def.id), end, 1, 0);
+  end = b.over(b.instance(tileModule.def.id), end, 0, 1);
+  reach("big-triangle", end);
+
+  return { b, goal, reached };
+}
+
+test("the ladder: every goal in order, and at the end no machine on the board is left over", () => {
+  const { b, goal, reached } = playLadder();
+  assert.deepStrictEqual(reached, GOALS.map((g) => g.id));
+  const machines = G.boardCount(b.world, b.board);
+  assert.strictEqual(G.chainCount(b.world, b.board, goal), machines);
+  console.log("The ladder: " + machines + " machines, " + b.actions + " moves.");
+});
+
+test("the Goal takes only the block it wants, and the belt waits without losing anything", () => {
+  const b = builder();
+  const goal = b.put("goal", {});
+  const src = b.put("source", { color: 3 });
+  b.link(src, goal);
+  const sim = G.createSim();
+  G.syncSim(sim, b.world, b.board);
+  const belt = sim.belts.get(b.board.links[0].id);
+  for (let t = 0; t < 200; t++) {
+    assert.strictEqual(G.stepSim(sim, b.world, [], G.sheet(1)).length, 0, "it took a block it does not want");
+  }
+  assert.ok(belt.items.every((v) => v === G.sheet(3)), "the waiting belt should be full");
+  assert.strictEqual(G.stepSim(sim, b.world, [], G.sheet(3)).length, 1, "the waiting block goes in once it is wanted");
+});
+
+test("an edit upstream clears old blocks off the belts, so the Goal is never stuck behind them", () => {
+  const b = builder();
+  const goal = b.put("goal", {});
+  const src = b.put("source", { color: 3 });
+  const cut = b.put("cut", { half: "L" });
+  b.link(src, cut);
+  b.link(cut, goal);
+  const sim = G.createSim();
+  G.syncSim(sim, b.world, b.board);
+  const left = G.cut(G.sheet(3), "L");
+  const top = G.cut(G.sheet(3), "T");
+  for (let t = 0; t < 100; t++) G.stepSim(sim, b.world, [], top);
+  G.configure(b.board.machines.find((m) => m.id === cut), { half: "T" });
+  G.syncSim(sim, b.world, b.board);
+  sim.belts.forEach((belt) => assert.ok(belt.items.indexOf(left) < 0, "an old block stayed on a belt"));
+  let got = 0;
+  for (let t = 0; t < 100; t++) got += G.stepSim(sim, b.world, [], top).length;
+  assert.ok(got > 0, "the new block never arrived");
+});
+
+test("the Goal cannot be deleted, copied or compressed", () => {
+  const b = builder();
+  const goal = b.put("goal", {});
+  const src = b.put("source", { color: 1 });
+  b.link(src, goal);
+  assert.strictEqual(G.removeMachines(b.board, [goal]), 0);
+  assert.ok(b.board.machines.some((m) => m.id === goal));
+  assert.strictEqual(G.copyMachines(b.world, b.board, [goal]), null);
+  assert.strictEqual(G.compressCheck(b.world, b.board, [goal]).ok, false);
+  const r = b.module([src, goal]);
+  assert.ok(b.board.machines.some((m) => m.id === goal), "the Goal stays outside the module");
+  assert.strictEqual(G.indexBoard(b.board).out.get(r.machine.id).to, goal);
+});
+
+test("big triangle 8x8: modules take a fraction of the moves of building cell by cell", () => {
+  const goal = GOALS.find((g) => g.id === "big-triangle");
   const naive = buildNaive(goal);
   const naiveRes = deliver(naive.b, naive.end);
   assert.strictEqual(naiveRes.block, naive.target.id);
   const naiveMachines = G.chainCount(naive.b.world, naive.b.board, naiveRes.sink);
-
-  const b = builder();
-  // Triangle 2x2.
-  const blue = b.source(1, ["L", "T", "L", "T"]);
-  const cell = b.source(5, ["L", "L", "L", "T", "T", "T"]);
-  const s1 = b.over(cell, blue, 1, 1);
-  const before = b.board.machines.map((m) => m.id);
-  const m1 = b.module(before);
-  assert.strictEqual(G.boardCount(b.world, m1.def.board), 13);
-  assert.ok(s1);
-
-  // Triangle 4x4: three instances on a base.
-  function triple(baseCuts, defId) {
-    let end = b.source(5, baseCuts);
-    [[0, 0], [1, 0], [0, 1]].forEach((pos) => {
-      end = b.over(b.instance(defId), end, pos[0], pos[1]);
-    });
-    return end;
-  }
-  G.removeMachines(b.board, [m1.machine.id]);
-  triple(["L", "T"], m1.def.id);
-  const m2 = b.module(b.board.machines.map((m) => m.id));
-  G.removeMachines(b.board, [m2.machine.id]);
-
-  // Triangle 8x8: three instances of the 4x4 module.
-  const end = triple([], m2.def.id);
-  const res = deliver(b, end);
-  assert.strictEqual(res.block, goalBlock("triangle"));
-
-  const moduleMachines = G.chainCount(b.world, b.board, res.sink);
+  const { b } = playLadder();
   console.log(
-    "Triangle: cell by cell " + naiveMachines + " machines and " + naive.b.actions + " moves; " +
-      "with modules " + moduleMachines + " machines and " + b.actions + " moves."
+    "Big Triangle: alone cell by cell " + naiveMachines + " machines and " + naive.b.actions + " moves; " +
+      "the whole ladder with modules " + G.boardCount(b.world, b.board) + " machines and " + b.actions + " moves."
   );
-  assert.ok(b.actions * 4 < naive.b.actions, "modules must cut the move count substantially");
-});
-
-test("checker 4x4: a checker 2x2 module placed four times", () => {
-  const b = builder();
-  const base = b.source(3, ["L", "T"]);
-  const q1 = b.source(1, ["L", "T", "L", "T"]);
-  const first = b.over(q1, base, 1, 0);
-  const q2 = b.source(1, ["L", "T", "L", "T"]);
-  b.over(q2, first, 0, 1);
-  const m = b.module(b.board.machines.map((x) => x.id));
-  G.removeMachines(b.board, [m.machine.id]);
-  let end = b.source(3, []);
-  [[0, 0], [1, 0], [0, 1], [1, 1]].forEach((pos) => {
-    end = b.over(b.instance(m.def.id), end, pos[0], pos[1]);
-  });
-  const res = deliver(b, end);
-  assert.strictEqual(res.block, goalBlock("checker4"));
-  console.log("Checker 4x4 with a module: " + G.chainCount(b.world, b.board, res.sink) + " machines, " + b.actions + " moves.");
+  assert.ok(b.actions * 2 < naive.b.actions, "modules must cut the move count substantially");
 });
