@@ -320,9 +320,11 @@
 
     // Belts.
     var ix = sim.ix;
+    var pulledOff = pulledOffLink();
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     sim.belts.forEach(function (belt) {
+      if (belt.link.id === pulledOff) return;
       var from = ix.byId.get(belt.link.from);
       var to = ix.byId.get(belt.link.to);
       var fr = G.machineRect(world, from);
@@ -344,6 +346,7 @@
     if (P >= 8) {
       var t = Math.min(1, S.acc / S.tickMs);
       sim.belts.forEach(function (belt) {
+        if (belt.link.id === pulledOff) return;
         var from = ix.byId.get(belt.link.from);
         var fr = G.machineRect(world, from);
         var startY = fr.y + G.outputRow(world, from) + 0.5;
@@ -648,6 +651,39 @@
     return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, z: Math.max(MIN_ZOOM, z) };
   }
 
+  function samePort(a, b) {
+    return !!a && !!b && a.m.id === b.m.id && a.kind === b.kind && a.port === b.port;
+  }
+
+  function linkOnPort(port) {
+    var ix = G.indexBoard(board());
+    return (port.kind === "out" ? ix.out.get(port.m.id) : ix.into.get(port.m.id + ":" + port.port)) || null;
+  }
+
+  // Dragging from a dot pulls its belt off: it stays hidden while the pointer is away from the dot,
+  // and the release decides what happens to it.
+  function pulledOffLink() {
+    var d = S.drag;
+    return d && d.kind === "link" && d.away && d.existing ? d.existing.id : null;
+  }
+
+  function finishLink(d, e) {
+    var here = portAt(S.mouse.wx, S.mouse.wy);
+    if (samePort(here, d.port)) return;
+    var body = machineAt(S.mouse.wx, S.mouse.wy);
+    // Released on empty board: the belt is gone. Over a panel or a building it can't connect to, nothing changes.
+    if (!here && !body) {
+      if (d.existing && e.target === canvas) {
+        edit(function () {
+          G.disconnect(board(), d.existing.id);
+        });
+      }
+      return;
+    }
+    var target = here && here.kind !== d.port.kind ? here : body ? targetOnBody(d.port, body) : null;
+    if (target && target.m.id !== d.port.m.id) linkFrom(d.port, target);
+  }
+
   function linkFrom(port, target) {
     var from;
     var to;
@@ -735,7 +771,7 @@
   canvas.addEventListener("mousedown", function (e) {
     updateMouse(e);
     if (e.button === 1 || e.button === 2) {
-      S.drag = { kind: "pan", button: e.button, sx: e.clientX, sy: e.clientY, moved: false };
+      S.drag = { kind: "pan", button: e.button, sx: e.clientX, sy: e.clientY, ox: e.clientX, oy: e.clientY, moved: false };
       return;
     }
     if (e.button !== 0) return;
@@ -748,7 +784,7 @@
     }
     if (S.tool) setTool(null);
     if (port) {
-      S.drag = { kind: "link", port: port };
+      S.drag = { kind: "link", port: port, existing: linkOnPort(port), away: false };
       return;
     }
     if (m) {
@@ -796,10 +832,13 @@
       var P = TILE * c.z;
       c.x -= (e.clientX - d.sx) / P;
       c.y -= (e.clientY - d.sy) / P;
-      if (Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) > 0) d.moved = true;
+      // A hand on a mouse always shakes a little, and that must not turn a right click into a pan.
+      if (Math.hypot(e.clientX - d.ox, e.clientY - d.oy) > 4) d.moved = true;
       d.sx = e.clientX;
       d.sy = e.clientY;
       updateMouse(e);
+    } else if (d.kind === "link") {
+      d.away = !samePort(portAt(S.mouse.wx, S.mouse.wy), d.port);
     } else if (d.kind === "move") {
       var dx = Math.round(S.mouse.wx - d.wx);
       var dy = Math.round(S.mouse.wy - d.wy);
@@ -826,12 +865,7 @@
       if (d.button === 2 && !d.moved) rightClick();
       save();
     } else if (d.kind === "link") {
-      var target = portAt(S.mouse.wx, S.mouse.wy);
-      if (!target || target.kind === d.port.kind) {
-        var body = machineAt(S.mouse.wx, S.mouse.wy);
-        target = body ? targetOnBody(d.port, body) : null;
-      }
-      if (target && target.m.id !== d.port.m.id) linkFrom(d.port, target);
+      finishLink(d, e);
     } else if (d.kind === "move") {
       finishMove(d);
     } else if (d.kind === "box") {

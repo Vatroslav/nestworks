@@ -21,3 +21,5 @@ Jedan redak po odluci plus razlog. Novije ide na dno.
 - **Izmjena lanca skida stare blokove s traka.** Bez toga blok napravljen prije izmjene (npr. kriva polovica) ostane pred Goalom koji ga ne prima i lanac zaglavi. Trake su i dalje simulirane, ali svaka nosi samo ono što njezin stroj sada radi.
 - **Nakon zadnjeg cilja Goal prima sve.** Inače bi cijela tvornica stala upravo kad je gotova.
 - **Stara spremljena igra se ne prenosi (novi ključ `nestworks-save-v2`).** Prototip, a stara je mogla imati više Goalova i ciljeve kojih više nema.
+- **Povlačenje s točke skida njezinu traku (Vatra, 6.11.2026.).** Dok je pokazivač izvan točke, traka je skrivena. Pušteno na praznu ploču: traka je obrisana. Pušteno na ulaz ili izlaz: nova je zamjenjuje. Pušteno na samu točku, na zgradu na koju se ne može spojiti ili na panel, te Esc: ništa se ne mijenja. Isto vrijedi s ulazne strane, jer je povlačenje s ulaza već bilo moguće.
+- **Desni klik podnosi pomak do 4 piksela.** Prije je svaki pomak miša, i za piksel, pretvarao klik u pomicanje ploče, pa brisanje desnim klikom nije pouzdano radilo.
