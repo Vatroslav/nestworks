@@ -1,72 +1,72 @@
 # Nestworks
 
-Cozy tvornička igra u stilu Modulusa: slažeš obojene blokove u lance, izdaleka uokviriš gotov lanac u modul, a module slažeš u veće module. Stranica igre je `~/github/game-development/igre-i-ideje-za-igre/nestworks.md`.
+A cozy factory game in the style of Modulus: you arrange coloured blocks into chains, frame a finished chain into a module from a distance, and stack modules into bigger modules. The game's page is `~/github/game-development/igre-i-ideje-za-igre/nestworks.md`.
 
-## Načela
+## Principles
 
-- **Cozy:** bez cijene, poraza, rokova i brzine kao pritiska. Jedini izazov je slaganje blokova.
-- **Sve se uvijek spaja:** svaka građevina daje točno jednu punu traku, recept uzima cijele trake, nema razlomaka, razdjelnika ni nusproizvoda. Svaka dva bloka mogu se preklopiti. Nema kombinacije koja ne ide.
-- **Prostor nije prepreka:** beskonačna ploča bez otoka i prepreka. Zalijepljena kopija uvijek stane bez preslagivanja.
-- **Optimizacija je dobrovoljna:** samo broj strojeva na modulu i na cilju, bez nagrade i kazne.
-- **Bez reklama, trackinga, računa i mrežnih poziva.**
+- **Cozy:** no cost, no losing, no deadlines and no speed as pressure. The only challenge is putting the blocks together.
+- **Everything always fits:** every building produces exactly one full belt, a recipe takes whole belts, and there are no fractions, splitters or by-products. Any two blocks can be stacked. There is no combination that doesn't work.
+- **Space is not an obstacle:** an infinite board with no islands and no obstacles. A pasted copy always fits without rearranging.
+- **Optimisation is optional:** only the machine count per module and per goal, with no reward and no penalty.
+- **No ads, tracking, accounts or network calls.**
 
 ## Gate
 
-Ništa se ne dodaje dok Vatra nije odigrao prototip i rekao da je zabavno. Agent zabavu ne može presuditi. Rizik koji se tada provjerava: bez cijene i brzine količina ne znači ništa, pa igra može kliznuti od tvornice prema slagalici.
+Nothing gets added until Vatra has played the prototype and said it is fun. An agent cannot judge fun. The risk to check at that point: without cost and speed, quantity means nothing, so the game may slide from a factory game into a puzzle.
 
-## Pravila igre
+## Game rules
 
-- **Blok:** pravokutnik polja, strane 2, 4, 8 ili 16. Ne pamti gdje je izrezan. Može imati praznih polja.
-- **Source:** puna ploha jedne boje, 8×8. Bez ulaza.
-- **Cut:** zadržava lijevu, desnu, gornju ili donju polovicu. Blok koji je već širok ili visok 2 prolazi neizrezan.
-- **Stack:** gornji ulaz ide preko donjeg. Manji blok se postavlja na jedno od poravnatih mjesta, pa je sve u potencijama dvojke. Kroz prazno polje gornjeg bloka vidi se donji.
-- **Join:** dva bloka jedan do drugog ili jedan iznad drugog, gornji ulaz ide prvi. Svaki dobije mjesto dugo kao duži od njih, pa strane ostaju potencije dvojke, a što manji blok ne popuni ostaje prazno. Rezultat dulji od 16 se ne radi: prvi blok prolazi.
-- **Module:** okvir oko strojeva koji ostaju gdje jesu. Kad zumiraš van (ispod 18 piksela po polju), povlačenje po ploči crta okvir i pokazuje blok koji izvozi; izdaleka je okvir jedna kutija, a izbliza vidiš strojeve i mijenjaš ih na mjestu. Izvozi samo jedno, pa se okvir s dva kraja ne napravi. Otvoreni ulazi postaju ulazi modula. Okvir je pravokutnik pa uzima sve što pokrije, osim Goala, koji ostaje vani. Svi primjerci dijele jednu definiciju i zauzimaju stvarno mjesto. Okvir oko istih strojeva na istim mjestima kao postojeći modul je taj modul, ne novi, a ako ih spremljena igra ima više, pri učitavanju se spoje u najstariji. Modul smije sadržavati module, ali ne i sam sebe. Remove frame vraća strojeve na ploču.
-- **Goal:** jedan, stoji na ploči od početka i ne može se dodati, obrisati ni kopirati. Prima samo traženi blok dok ne primi potreban broj, pa traži idući. Sve ostalo čeka na traci. Nakon zadnjeg cilja prima sve.
-- **Ciljevi su ljestvica:** svaki se nadograđuje na ono što je već na ploči, pa se ništa ne baca.
-- **Traka:** nosi samo ono što njezin stroj sada radi. Izmjena lanca skida stare blokove, pa ništa ne ostaje zaglavljeno pred Goalom.
-- **Dodir:** izlaz koji dodiruje slobodan ulaz spaja se sam kad jedna od građevina stigne na mjesto. Postojeća traka ostaje, a traka skraćena do dodira postaje dodirna veza. Dodirna veza se ne crta i ne pokazuje tok.
+- **Block:** a rectangle of cells with sides of 2, 4, 8 or 16. It does not remember where it was cut. It can have empty cells.
+- **Source:** a full plane of one colour, 8×8. No inputs.
+- **Cut:** keeps the left, right, top or bottom half. A block that is already 2 wide or 2 high passes through uncut.
+- **Stack:** the top input goes over the bottom one. A smaller block is placed on one of the aligned positions, so everything stays in powers of two. The bottom block shows through the empty cells of the top block.
+- **Join:** two blocks side by side or one above the other, with the top input first. Each gets a slot as long as the longer of the two, so sides stay powers of two, and whatever the smaller block doesn't fill stays empty. A result longer than 16 is not made: the first block passes through.
+- **Module:** a frame around machines that stay where they are. When you zoom out (below 18 pixels per cell), dragging on the board draws a frame and shows the block it exports; from a distance the frame is a single box, and up close you see the machines and change them in place. It exports only one thing, so a frame with two ends is not created. Open inputs become the module's inputs. The frame is a rectangle, so it takes everything it covers except the Goal, which stays outside. All instances share one definition and take up real space. A frame around the same machines in the same positions as an existing module is that module, not a new one, and if a saved game has several of them, they are merged into the oldest on load. A module may contain modules, but not itself. Remove frame puts the machines back on the board.
+- **Goal:** there is one, it stands on the board from the start and cannot be added, deleted or copied. It accepts only the requested block until it has received the required number, then asks for the next one. Everything else waits on the belt. After the last goal it accepts everything.
+- **Goals are a ladder:** each builds on what is already on the board, so nothing gets thrown away.
+- **Belt:** carries only what its machine is making right now. Changing a chain clears the old blocks, so nothing stays stuck in front of the Goal.
+- **Touch:** an output touching a free input connects by itself when one of the buildings arrives in place. An existing belt stays, and a belt shortened down to touching becomes a touching link. A touching link is not drawn and does not show flow.
 
-## Gdje što živi
+## Where things live
 
-- `game.js` - pravila i simulacija, cijeli brojevi, deterministički, bez DOM-a.
-- `goals.js` - ljestvica ciljeva, redom.
-- `app.js` - crtanje i unos. Ovdje je sve što nije pravilo igre.
-- `index.html`, `style.css` - okvir sučelja.
-- `test/` - invarijante u Nodeu, bez ovisnosti.
-- `DECISIONS.md` - svako odstupanje od dogovora i svaka dizajnerska odluka, jedan redak plus razlog.
+- `game.js` - rules and simulation, integers, deterministic, no DOM.
+- `goals.js` - the goal ladder, in order.
+- `app.js` - drawing and input. Everything that is not a game rule lives here.
+- `index.html`, `style.css` - the UI shell.
+- `test/` - invariants in Node, no dependencies.
+- `DECISIONS.md` - every deviation from what was agreed and every design decision, one line plus the reason.
 
-Vanilla JS, klasične skripte s globalima, bez build sustava. Igra nema ovisnosti; ESLint i Prettier su samo razvojni alati. Igra je na engleskom: sučelje, nazivi građevina i ciljeva, kod i komentari. Dokumentacija repoa (`CLAUDE.md`, `DECISIONS.md`) je na hrvatskom.
+Vanilla JS, classic scripts with globals, no build system. The game has no dependencies; ESLint and Prettier are development tools only. Everything in the repo is in English: the UI, building and goal names, code, comments and the repo docs (`CLAUDE.md`, `DECISIONS.md`), because the repo is public.
 
-## Pokretanje
+## Running
 
-- Igra: `preview_start` s imenom `nestworks` (`serve.py`, lokalni server bez cachea na portu 8797). U `app.js` je `S.stack` put od glavne ploče kroz okvire u kojima se radi, a `S.views` drži po jedan pogled za svaku otvorenu kopiju. Radi i otvaranjem `index.html` izravno.
-- Testovi: `npm test` u ovom folderu.
-- Lint i format: `npx eslint "**/*.{js,mjs}"` i `npx prettier --write "**/*.{js,mjs,json,css,html,md}"`. Hook `.claude/scripts/format-on-save.sh` ih pokreće nakon svake izmjene, ali samo za fileove ovog repoa.
+- Game: `preview_start` with the name `nestworks` (`serve.py`, a local server without caching on port 8797). In `app.js`, `S.stack` is the path from the main board through the frames being worked in, and `S.views` holds one view for each open copy. It also works by opening `index.html` directly.
+- Tests: `npm test` in this folder.
+- Lint and format: `npx eslint "**/*.{js,mjs}"` and `npx prettier --write "**/*.{js,mjs,json,css,html,md}"`. The hook `.claude/scripts/format-on-save.sh` runs them after every edit, but only for files in this repo.
 
 ## Versioning
 
-Intent-based model - puna pravila: `~/.claude/knowledge/versioning-intent.md`. Hook: `.claude/hooks/check-version-bump.sh`.
+Intent-based model - full rules: `~/.claude/knowledge/versioning-intent.md`. Hook: `.claude/hooks/check-version-bump.sh`.
 
 - Version file: `package.json`
-- Source koji aktivira guard: `app.js`, `game.js`, `goals.js`, `index.html`, `style.css`
-- Source nije u podfolderu nego u korijenu repoa, pa guard gleda točna imena fileova. Novi source file treba dodati u regex u hooku.
+- Source that triggers the guard: `app.js`, `game.js`, `goals.js`, `index.html`, `style.css`
+- The source is not in a subfolder but in the repo root, so the guard matches exact file names. A new source file has to be added to the regex in the hook.
 
-Prije nego se išta proglasi gotovim: testovi prolaze, igra je odigrana kroz browser, konzola je bez grešaka.
+Before anything is called done: tests pass, the game has been played through the browser, and the console has no errors.
 
-## Kriteriji prihvaćanja
+## Acceptance criteria
 
-Kad se igra igra, mora biti istinito:
+When the game is played, this must hold:
 
-1. Svaki lanac u ustaljenom stanju daje točno jedan blok po taktu na kraju, koliko god bio velik. Provjerava test.
-2. Svih dvanaest ciljeva može se složiti samo od četiri građevine, redom i s jednim Goalom, a na putu iz testa na kraju nijedan stroj na ploči nije višak. Provjerava test.
-3. Isti lanac i isti potezi uvijek daju isto stanje simulacije. Provjerava test.
-4. Zalijepljena kopija uvijek stane bez preslagivanja. Provjerava test.
-5. Modul daje isti blok kao lanac od kojeg je nastao. Provjerava test.
-6. Izmjena unutar modula vrijedi za sve primjerke. Provjerava test.
-7. Završni cilj 16×16 je naporan bez modula, a s modulima nije. Omjer poteza mjeri test.
-8. Reload vraća ploču, module i napredak. Provjerava se igranjem.
+1. Every chain in steady state produces exactly one block per tick at its end, however large it is. Checked by a test.
+2. All twelve goals can be built from the four buildings alone, in order and with one Goal, and on the test's path no machine on the board is surplus at the end. Checked by a test.
+3. The same chain and the same moves always give the same simulation state. Checked by a test.
+4. A pasted copy always fits without rearranging. Checked by a test.
+5. A module produces the same block as the chain it was made from. Checked by a test.
+6. A change inside a module applies to all instances. Checked by a test.
+7. The final 16×16 goal is tiring without modules and isn't with them. The move ratio is measured by a test.
+8. Reload restores the board, modules and progress. Checked by playing.
 
-## Anti-ciljevi
+## Anti-goals
 
-U prototipu nema arta, izometrije, zvuka ni prijevoda. Testovi čuvaju samo invarijante iz gornjeg popisa i ne smiju pojesti više truda od same igre.
+The prototype has no art, isometric view, sound or translation. Tests guard only the invariants from the list above and must not take more effort than the game itself.

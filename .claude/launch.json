@@ -4,7 +4,7 @@
     {
       "name": "nestworks",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["C:/Users/mileu/github/nestworks/serve.py", "8797"],
+      "runtimeArgs": ["serve.py", "8797"],
       "port": 8797
     }
   ]
