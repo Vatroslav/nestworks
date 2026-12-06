@@ -40,6 +40,7 @@ Vanilla JS, classic scripts with globals, no build system. The game has no depen
 
 ## Running
 
+- Live: https://vatroslav.github.io/nestworks/ (GitHub Pages from the root of `main`, so every push to `main` is live).
 - Game: `preview_start` with the name `nestworks` (`serve.py`, a local server without caching on port 8797). In `app.js`, `S.stack` is the path from the main board through the frames being worked in, and `S.views` holds one view for each open copy. It also works by opening `index.html` directly.
 - Tests: `npm test` in this folder.
 - Lint and format: `npx eslint "**/*.{js,mjs}"` and `npx prettier --write "**/*.{js,mjs,json,css,html,md}"`. The hook `.claude/scripts/format-on-save.sh` runs them after every edit, but only for files in this repo.

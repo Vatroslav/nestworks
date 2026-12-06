@@ -42,3 +42,4 @@ One line per decision plus the reason. Newer entries go at the bottom. Vatra's q
 - **Hints at the end of the ladder start with "One way" (Vatra, 2026-11-06).** Vatra found a different path to Little Triangle than the written one, and the Goal looks only at the finished block.
 - **The saved game stays.** The key is the same, and the reworked goals have new ids, so they don't show as done. Chains that relied on side-1 cells now produce a different block, and Vatra can run Start over himself.
 - **The repo is public (Vatra, 2026-12-06).** It replaces the decision that the repo is private. The repo docs were translated to English for it, and from now on everything in the repo is in English.
+- **The game is playable on GitHub Pages (Vatra, 2026-12-06).** https://vatroslav.github.io/nestworks/, served from the root of `main`, so every push to `main` is live. It runs as is, because all paths are relative and the game makes no network calls.
